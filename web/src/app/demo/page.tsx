@@ -14,11 +14,11 @@ export default function DemoPage() {
     <main className="shell stack">
       <div className="page-head">
         <div>
-          <p className="eyebrow">Demo · 2:55 · recorded live on Aevum testnet</p>
+          <p className="eyebrow">Demo · 3:38 · recorded live on Aevum testnet</p>
           <h1>We hacked our own AI agent. The contract said no.</h1>
           <p className="lede">
-            A real AI agent buys live data with a budget we set. Then we make it obey a hidden instruction to pay an attacker. SpendShield blocks it on
-            chain, twice, and my phone asks me what to do.
+            A real AI agent buys live data with a budget we set. Then we make it obey a hidden instruction to pay an attacker. SpendShield blocks every try on
+            chain, my phone asks me what to do, and on the third try the contract locks the agent out by itself.
           </p>
         </div>
       </div>
