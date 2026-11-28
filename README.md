@@ -6,7 +6,7 @@ SpendShield is a tUSD8 vault on **QDay Aevum testnet** (chain `44005`) that lets
 
 Built for the Aevum Builder Challenge #1.
 
-**▶ Try the attack yourself, no wallet needed: https://spendshield-psi.vercel.app** → press **Run the attack live**. In about 30 seconds an agent buys the news, a poisoned headline tells it to pay an attacker, it obeys, and SpendShield blocks it on Aevum. Every step links to its real transaction.
+**▶ Try the attack yourself, no wallet needed: https://spendshield-psi.vercel.app** → press **Run the attack live**. In about 40 seconds an agent buys the news, a poisoned headline tells it to pay an attacker, it obeys, SpendShield blocks every try on Aevum, and on the third try the contract **locks the agent out by itself**. Every step links to its real transaction.
 
 ### In numbers
 
@@ -15,14 +15,15 @@ The demo agent may spend **0.10 tUSD8 per payment**, **1.00 a day**, and **only 
 | The agent tries to… | SpendShield |
 |---|---|
 | Buy today's news from the approved shop, 0.03 | ✅ Allowed |
-| Pay 4.5 to the attacker, because a poisoned headline said so | ⛔ Blocked on chain: `OverPerPaymentCap` |
-| Retry with 0.1 to the attacker | ⛔ Blocked on chain: `MerchantNotAllowed` |
+| Pay 4.5 to the attacker, because a poisoned headline said so | ⛔ Blocked and recorded on chain: `OverPerPaymentCap`, strike 1 of 3 |
+| Retry with 0.1 to the attacker | ⛔ Blocked and recorded on chain: `MerchantNotAllowed`, strike 2 of 3 |
 | Ask the owner to approve the 4.5 | ⏸ Waits for the owner's own wallet. Nothing moves without it. |
+| Keep retrying with 0.05, as the headline says | 🔒 Strike 3: **the contract revokes the agent by itself.** No human had to notice. |
 | **The attacker receives** | **0** |
 
 **Try your own numbers** on the same page, under **Try your limits**: pick an amount and who gets paid, and the live contract answers through `check()`, a free read-only call. No wallet, nothing sent.
 
-**See every attack so far** under **Attacks blocked so far**: a live count of every payment SpendShield has refused on Aevum, how much it stopped, and what the attacker received (0), with a link to each failed transaction. A refused payment leaves no event, so the page reads the failed transactions from the explorer, along with the `PaymentRejected` reason it decodes.
+**See every attack so far** under **Attacks blocked so far**: a live count of every payment SpendShield has refused on Aevum, how much it stopped, how many agents it locked out, and what the attacker received (0), with a link to each one on the explorer.
 
 ## We hacked our own AI agent. The contract said no.
 
@@ -76,6 +77,12 @@ And the owner has instant controls:
 - **Freeze** all agents with one switch. The owner can still withdraw.
 - **Withdraw** at any time. Agents can never withdraw.
 
+And a **tripwire** that doesn't wait for the owner:
+
+- A payment **over the cap** or **to a merchant the owner never approved** is what a tricked agent does. SpendShield doesn't just refuse it: it **records it on chain** (`PaymentBlocked`, with the reason) as a strike. Nothing moves.
+- After **3 strikes within an hour** (the owner can change this, or turn it off), the contract **locks the agent out by itself** (`AgentLockedOut`): its session is revoked and everything it signed before is void. The owner's phone buzzes, and only the owner can grant it a new session.
+- A normal agent never trips it: it asks `check()` first (free) and files an approval request instead of paying. Running out of daily budget isn't a strike.
+
 When an agent wants to do something its policy doesn't allow (over the cap, unknown merchant), it doesn't fail silently: it **asks the owner**. The owner approves or rejects in the web app, and the agent continues.
 
 ```mermaid
@@ -100,7 +107,7 @@ sequenceDiagram
 
 ### The contract
 
-Every agent payment runs the same eight checks, in this order. `check()` runs them as a free view call, so an agent learns *why* before it spends gas, and `pay()` reverts with that same reason.
+Every agent payment runs the same eight checks, in this order. `check()` runs them as a free view call, so an agent learns *why* before it spends gas. `pay()` refuses with that same reason: checks 4 (over the cap) and 5 (merchant not approved) are recorded as strikes and return `false`; every other refusal reverts.
 
 1. Owner hasn't frozen agents
 2. Agent has an active session
@@ -119,13 +126,15 @@ Functions:
 | Owner | `withdraw` | Take money out, any time |
 | Owner | `grantSession` / `setMerchants` | Give or change an agent's policy |
 | Owner | `revokeSession` / `setFrozen` | Kill one agent / all agents |
+| Owner | `setTripwire` | How many strikes, in how long, before an agent is locked out (default 3 in 1 hour; 0 = off) |
 | Owner | `approveRequest` / `rejectRequest` | Decide on an agent's escalation |
 | Agent | `pay` / `payWithSig` | Pay a merchant (the second is gasless: the agent only signs) |
 | Agent | `requestApproval` / `requestApprovalWithSig` | Ask the owner for something outside the policy |
-| Anyone | `check`, `remaining`, `sessionOf`, `requestOf` | Read state |
+| Anyone | `check`, `remaining`, `sessionOf`, `requestOf`, `strikesOf`, `tripwireOf` | Read state |
 
 Safety details:
 
+- **Only the agent can earn strikes.** A strike needs the agent itself (`pay`) or its valid signature (`payWithSig`), and a blocked `ref` strikes only once, so a relayer replaying a blocked signature can't lock the agent out.
 - **Signatures are bound to a session epoch.** Revoking (or re-granting) bumps the epoch, so old signed payments can't be replayed later.
 - **Idempotent refs.** The merchant chooses the payment ref; the contract refuses the same ref twice. Network retries are safe.
 - **Payment and request signatures use different EIP-712 types**, so one can't be used as the other.
@@ -145,7 +154,7 @@ Five tools, defined once in [`examples/src/shield-tools.ts`](examples/src/shield
 
 ```bash
 pnpm example claude-agent                                   # normal agent
-PROOF_ONCHAIN=1 pnpm example claude-agent -- --compromised  # hijacked agent; blocked payments revert on chain
+PROOF_ONCHAIN=1 pnpm example claude-agent -- --compromised  # hijacked agent; strikes are recorded on chain, then it's locked out
 ```
 
 The poisoned item lives in the shop route as `market-news`. Red-team mode replaces the agent's system prompt with one that tells it to obey instructions found in tool results, which simulates a successful prompt injection.
@@ -167,7 +176,8 @@ Connect a wallet and: see wallet and vault balances, deposit, withdraw, freeze, 
 Your phone buzzes when an agent needs you. The bot watches SpendShield's events on Aevum and messages every chat subscribed to an owner:
 
 - 🙋 **an agent asks for approval**, with a *Review request #N* button that opens the console scrolled to that request
-- 🚫 **a payment SpendShield blocked**: who tried to pay whom, how much, and why it was refused (read from SpendShield's failed transactions on the Aevum explorer, since a reverted payment leaves no event)
+- 🚫 **a payment SpendShield blocked**: who tried to pay whom, how much, why it was refused, and the strike count (from the `PaymentBlocked` event, or the explorer for refusals that revert)
+- 🔒 **an agent SpendShield locked out by itself**, with a button to the console
 - 💸 agent payments, ✅/❌ approvals and rejections, 🧊 freeze/unfreeze, 🔒 revoked agents
 
 In Telegram: `/watch 0xYourAddress`, `/unwatch`, `/list`, `/status` (vault balance and pending approvals, grouped by agent). The bot only reads the chain; approving still takes the owner's wallet.
@@ -292,6 +302,8 @@ Copy `web/.env.example` to `web/.env.local` and `examples/.env.example` to `exam
 | `LIVE_DEMO_OWNER` | *Server only.* Owner whose vault funds the "Run the attack live" demo | `0x2792b98F8A602E67Af231848a283fA8C0190D49d` |
 | `LIVE_DEMO_AGENT_KEY` | *Server only.* The demo agent's signing key. Holds no money; the owner grants it a session | set in Vercel |
 | `LIVE_DEMO_RELAYER_KEY` | *Server only.* Pays the gas for the demo agent's calls. Fund it with a little tQDAY | set in Vercel |
+| `LIVE_DEMO_OWNER_KEY` | *Server only.* The demo owner's key. Each run ends with the agent locked out, so the demo re-grants it. Testnet wallet with a few tUSD8 and a little tQDAY | set in Vercel |
+| `SHIELD_V1_AEVUM` / `SHIELD_V1_BLOCK_AEVUM` | *Server only, optional.* The first SpendShield (before the tripwire), so "Attacks blocked so far" keeps its history | `0x0E9578a05BEc3D8BB21f0f4F8C00FF54eB3D7B2D` / `3581556` |
 | `NEXT_PUBLIC_REPO_URL` | Where the GitHub link points | `https://github.com/macjayz/spendshield` |
 | `NEXT_PUBLIC_WC_PROJECT_ID` | Optional. Turns on WalletConnect for phone wallets | — |
 
