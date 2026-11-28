@@ -42,6 +42,7 @@ interface ExplorerLog {
   logIndex: Hex;
   transactionHash: Hex;
   transactionIndex: Hex;
+  timeStamp?: Hex;
 }
 
 async function fromExplorer(explorerUrl: string, shield: Address, fromBlock: bigint): Promise<Log[]> {
@@ -65,6 +66,8 @@ async function fromExplorer(explorerUrl: string, shield: Address, fromBlock: big
         logIndex: Number(r.logIndex),
         transactionHash: r.transactionHash,
         transactionIndex: Number(r.transactionIndex),
+        // Not part of viem's Log; parseEventLogs keeps it, so readers can skip a block lookup.
+        timeStamp: r.timeStamp ? String(Number(r.timeStamp)) : undefined,
         blockHash: null,
         removed: false,
       } as unknown as Log);

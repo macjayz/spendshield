@@ -7,8 +7,9 @@ type Blocked = {
   stopped: string;
   attackerAttempts: number;
   paidToAttacker: string;
+  lockedOut: number;
   byReason: Record<string, number>;
-  latest: { hash: string; url: string; time: number; merchant: string; toAttacker: boolean; amount: string; reason: string; text: string }[];
+  latest: { hash: string; url: string; time: number; merchant: string; toAttacker: boolean; amount: string; reason: string; text: string; recorded: boolean }[];
 };
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -49,8 +50,8 @@ export function BlockedCounter() {
       <p className="eyebrow">Proof · read from Aevum, refreshed every minute</p>
       <h2>Attacks blocked so far</h2>
       <p className="sub">
-        Every payment SpendShield has refused on chain, including every press of &quot;Run the attack live&quot;. A refused payment leaves no event, so
-        this counts the failed transactions the explorer records and the reason the contract gave.
+        Every payment SpendShield has refused on chain, including every press of &quot;Run the attack live&quot;. A payment that&apos;s too big or goes to
+        a stranger is recorded on chain as a strike; three strikes in an hour and the contract locks the agent out by itself.
       </p>
       {!data ? (
         <p className="fine">Counting blocked payments…</p>
@@ -68,6 +69,10 @@ export function BlockedCounter() {
             <div className="kpi">
               <span className="fine">Tries to pay the attacker</span>
               <strong>{data.attackerAttempts}</strong>
+            </div>
+            <div className="kpi">
+              <span className="fine">Agents locked out</span>
+              <strong>{data.lockedOut}</strong>
             </div>
             <div className="kpi">
               <span className="fine">Attacker received</span>
@@ -95,7 +100,7 @@ export function BlockedCounter() {
                       <td title={b.text}>{b.reason}</td>
                       <td>
                         <a href={b.url} target="_blank" rel="noreferrer">
-                          failed tx ↗
+                          {b.recorded ? "recorded ↗" : "failed tx ↗"}
                         </a>
                       </td>
                     </tr>
