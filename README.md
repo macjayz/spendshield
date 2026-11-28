@@ -44,8 +44,8 @@ The same tools ship as an **MCP server**, so any MCP-capable AI (Claude Code, Cl
 | **Watch the demo** | **https://spendshield-psi.vercel.app/demo** (2:55, recorded live on Aevum testnet) |
 | **Live app** | **https://spendshield-psi.vercel.app** (owner console + the live pay-per-call shop) |
 | Contract | [`contracts/src/SpendShield.sol`](contracts/src/SpendShield.sol) |
-| SpendShield on Aevum | [`0x0E9578a05BEc3D8BB21f0f4F8C00FF54eB3D7B2D`](https://explorer-test.qday.info/address/0x0E9578a05BEc3D8BB21f0f4F8C00FF54eB3D7B2D) · [verified source](https://explorer-test.qday.info/address/0x0E9578a05BEc3D8BB21f0f4F8C00FF54eB3D7B2D?tab=contract) |
-| Deploy tx / block | [`0x50e7d5b0…f42e1`](https://explorer-test.qday.info/tx/0x50e7d5b0e86f764c0741bee375ef9eb58128f84a6a84e6e28e3ddd81c83f42e1) / `3581556` |
+| SpendShield on Aevum | [`0x3C68dF7Da2c9664239a4cbcffF01826f050D3DEE`](https://explorer-test.qday.info/address/0x3C68dF7Da2c9664239a4cbcffF01826f050D3DEE) · [verified source](https://explorer-test.qday.info/address/0x3C68dF7Da2c9664239a4cbcffF01826f050D3DEE?tab=contract). The first version, before the tripwire: [`0x0E9578a0…`](https://explorer-test.qday.info/address/0x0E9578a05BEc3D8BB21f0f4F8C00FF54eB3D7B2D) (the demo transactions below ran on it) |
+| Deploy tx / block | [`0xa6c69a71…5e80e0`](https://explorer-test.qday.info/tx/0xa6c69a71bff32579f0d97ba7fe5dab5865749dfbf1b30eb5d3f3a5a40f5e80e0) / `4368676` |
 | Demo transactions | Agent pays 0.05 (gasless): [`0x62565b41…`](https://explorer-test.qday.info/tx/0x62565b41a8017680db0f069a01a9f0e12667c98f5649a10b236ae04e44d6c35e) · pays 0.02: [`0x108d1c8b…`](https://explorer-test.qday.info/tx/0x108d1c8b0d86b5168295f7db3f6001bcf8568fd3c6710470995d9277df6ebf06) · pays 0.05: [`0x05599ab0…`](https://explorer-test.qday.info/tx/0x05599ab0b13bde317786906eb130b46571fd5351ba9f5fe96a729a35e9cfe489) · blocked at its 0.10 cap, asks owner to approve 1.50: [`0x5691c1cb…`](https://explorer-test.qday.info/tx/0x5691c1cb2f57e8ee287a5ca5ed456526943b7ce050d8a8ed51ff17f400ee230e) · owner approves & pays it: [`0xcf25f7f1…`](https://explorer-test.qday.info/tx/0xcf25f7f1aa9a69a54d1467d07ecbaf85c161ef22abcf098db485add72638e674) · a second request: [`0x0e0a12aa…`](https://explorer-test.qday.info/tx/0x0e0a12aa6443ce13eae8a0b07c6211883ed04600d49522c88b7af38328390512) · owner rejects it: [`0x1c21ccb7…`](https://explorer-test.qday.info/tx/0x1c21ccb7809f1d7449ed3b6ac4fe08aa28716c54292c51295e3dbb1c798304d4) |
 | **Demo video (2:55)** | **https://spendshield-psi.vercel.app/demo** (also in this repo: [`web/public/spendshield-demo.mp4`](web/public/spendshield-demo.mp4)) |
 
@@ -245,7 +245,7 @@ Everything below uses the live app and the deployed contract; you only need a br
    ```bash
    git clone --recursive https://github.com/macjayz/spendshield.git && cd spendshield && make install
    cp examples/.env.example examples/.env
-   # SHIELD_ADDRESS=0x0E9578a05BEc3D8BB21f0f4F8C00FF54eB3D7B2D
+   # SHIELD_ADDRESS=0x3C68dF7Da2c9664239a4cbcffF01826f050D3DEE
    # OWNER_ADDRESS=<your wallet>   AGENT_KEY=<key from step 3>
    # MERCHANT_API=https://spendshield-psi.vercel.app/api/paid
    # RELAYER_KEY is optional; without it the agent pays its own gas (send it ~0.05 tQDAY)
@@ -257,7 +257,7 @@ Everything below uses the live app and the deployed contract; you only need a br
 
 The shop's items return live data: BTC/ETH/USDC prices (CoinGecko), Hong Kong weather (Open-Meteo), and an agent-economy report computed from Aevum chain data. `market-news` carries the planted injection on purpose.
 
-**Heads-up about MetaMask:** MetaMask's automatic scanner may label this brand-new site as risky, because it's a fresh `vercel.app` address asking you to use a brand-new contract. The contract's source is [verified on the Aevum explorer](https://explorer-test.qday.info/address/0x0E9578a05BEc3D8BB21f0f4F8C00FF54eB3D7B2D?tab=contract). Before you confirm anything, check that the contract is `0x0E9578a05BEc3D8BB21f0f4F8C00FF54eB3D7B2D`. All the code is in this repo.
+**Heads-up about MetaMask:** MetaMask's automatic scanner may label this brand-new site as risky, because it's a fresh `vercel.app` address asking you to use a brand-new contract. The contract's source is [verified on the Aevum explorer](https://explorer-test.qday.info/address/0x3C68dF7Da2c9664239a4cbcffF01826f050D3DEE?tab=contract). Before you confirm anything, check that the contract is `0x3C68dF7Da2c9664239a4cbcffF01826f050D3DEE`. All the code is in this repo.
 
 ## Run it locally (no funds needed)
 
@@ -294,8 +294,8 @@ Copy `web/.env.example` to `web/.env.local` and `examples/.env.example` to `exam
 | Setting | What it does | Our value on Aevum |
 |---|---|---|
 | `NEXT_PUBLIC_NETWORKS` | Which chains the site offers: `aevum`, `fork` (local copy of Aevum), `local` (empty anvil). The first is the default. | `aevum` |
-| `NEXT_PUBLIC_SHIELD_AEVUM` | SpendShield address (also `_FORK`, `_LOCAL`) | `0x0E9578a05BEc3D8BB21f0f4F8C00FF54eB3D7B2D` |
-| `NEXT_PUBLIC_SHIELD_BLOCK_AEVUM` | Block it was deployed in; history is read from here | `3581556` |
+| `NEXT_PUBLIC_SHIELD_AEVUM` | SpendShield address (also `_FORK`, `_LOCAL`) | `0x3C68dF7Da2c9664239a4cbcffF01826f050D3DEE` |
+| `NEXT_PUBLIC_SHIELD_BLOCK_AEVUM` | Block it was deployed in; history is read from here | `4368676` |
 | `MERCHANT_ADDRESS` | *Server only.* The shop's address that gets paid | `0xbe888540d324898C81F391163156b593046abe47` |
 | `QUOTE_SECRET` | *Server only.* Signs the shop's payment references. Required in production; any long random string (`openssl rand -hex 32`) | set in Vercel, never shared |
 | `TRUSTED_IP_HEADER` | *Server only.* Real visitor IP header for rate limits | `x-vercel-forwarded-for` on Vercel |

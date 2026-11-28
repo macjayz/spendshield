@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "We hacked our own AI agent. It tried to pay an attacker, and SpendShield blocked it on chain.",
 };
 
-const CONTRACT = "0x0E9578a05BEc3D8BB21f0f4F8C00FF54eB3D7B2D";
+const CONTRACT = "0x3C68dF7Da2c9664239a4cbcffF01826f050D3DEE";
 
 export default function DemoPage() {
   return (
