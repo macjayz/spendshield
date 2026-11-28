@@ -6,12 +6,14 @@
  *   💸 an agent paid a merchant
  *   ✅/❌ a request was approved or rejected
  *   🧊 agents were frozen or unfrozen, 🔒 an agent was revoked
+ *   🚫 a payment was blocked, 🔒 SpendShield locked a tricked agent out by itself (the tripwire)
  *
  * Request floods are grouped. An agent that files more than BURST_LIMIT requests within BURST_WINDOW_MIN
  * minutes gets one warning, and anything after that arrives as a single summary instead of one buzz
  * per request, so a hijacked or looping agent can't wear the owner down with alerts.
- * Blocked payments are reported too. A payment SpendShield refuses reverts, so it leaves no event; the
- * bot reads SpendShield's failed transactions from the Aevum explorer instead and tells the owner who
+ * Blocked payments are reported too. A strike (over the cap, or a merchant the owner never approved)
+ * is recorded on chain as a PaymentBlocked event. Other refusals revert and leave no event, so the
+ * bot also reads SpendShield's failed transactions from the Aevum explorer and tells the owner who
  * tried to pay whom, and why it was refused. A burst of them (a likely compromised agent) is grouped
  * into one alarm. Refusals that never reach the chain (a relayer's free check, a bundler's simulation)
  * cost nothing and are not seen here.
@@ -30,7 +32,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodeFunctionData, formatUnits, getAbiItem, isAddress, type Address, type Hex } from "viem";
-import { aevumTestnet, getLogsChunked, links, REASON_TEXT, reasonOf, spendShieldAbi, txUrl } from "@aevum-kit/aevum";
+import { aevumTestnet, getLogsChunked, links, REASON_TEXT, reasonOf, spendShieldAbi, txUrl, type Reason } from "@aevum-kit/aevum";
 import { connect, required, requiredAddress } from "./env";
 
 const TOKEN = required("TELEGRAM_BOT_TOKEN");
@@ -223,13 +225,16 @@ async function pollChain() {
       const from = BigInt(state.lastBlock) + 1n;
       if (head >= from) {
         const range = { address: shield, fromBlock: from, toBlock: head };
-        const [asks, paid, settled, frozen, revoked] = await Promise.all([
+        const [asks, paid, settled, frozen, revoked, blocked, lockouts] = await Promise.all([
           getLogsChunked(client, { ...range, event: getAbiItem({ abi: spendShieldAbi, name: "ApprovalRequested" }) }),
           getLogsChunked(client, { ...range, event: getAbiItem({ abi: spendShieldAbi, name: "AgentPaid" }) }),
           getLogsChunked(client, { ...range, event: getAbiItem({ abi: spendShieldAbi, name: "RequestSettled" }) }),
           getLogsChunked(client, { ...range, event: getAbiItem({ abi: spendShieldAbi, name: "FrozenSet" }) }),
           getLogsChunked(client, { ...range, event: getAbiItem({ abi: spendShieldAbi, name: "SessionRevoked" }) }),
+          getLogsChunked(client, { ...range, event: getAbiItem({ abi: spendShieldAbi, name: "PaymentBlocked" }) }),
+          getLogsChunked(client, { ...range, event: getAbiItem({ abi: spendShieldAbi, name: "AgentLockedOut" }) }),
         ]);
+        const lockedTx = new Set(lockouts.map((l) => l.transactionHash));
 
         for (const l of asks) {
           const { id, owner, agent, merchant, amount } = l.args;
@@ -293,7 +298,26 @@ async function pollChain() {
         for (const l of frozen) {
           for (const chat of chatsFor(l.args.owner!)) await send(chat, l.args.frozen ? "🧊 All agents frozen. No agent can pay until you unfreeze." : "🔓 Agents unfrozen.");
         }
+        for (const l of blocked) {
+          const { owner, agent, merchant, amount, reason, strikes } = l.args;
+          await notifyBlocked({ owner: owner!, agent: agent!, merchant: merchant!, amount: amount!, hash: l.transactionHash!, reason: reasonOf(reason!), strikes: strikes!, lockedOut: lockedTx.has(l.transactionHash) });
+        }
+        for (const l of lockouts) {
+          const { owner, agent, strikes } = l.args;
+          for (const chat of chatsFor(owner!)) {
+            await send(
+              chat,
+              [
+                `🔒 <b>SpendShield locked agent <code>${short(agent!)}</code> out</b>`,
+                `It tried ${strikes} payments that were too big or to someone you never approved, so the contract revoked it by itself.${txLink(l.transactionHash)}`,
+                "Nothing was paid, and anything it signed before no longer works. If you trust it again, grant it a new session in the console.",
+              ].join("\n"),
+              { text: "Open the console", url: `${APP_URL}/shield#agent-${agent!.toLowerCase()}` },
+            );
+          }
+        }
         for (const l of revoked) {
+          if (lockedTx.has(l.transactionHash)) continue; // the lock-out message above covers it
           for (const chat of chatsFor(l.args.owner!)) await send(chat, `🔒 Agent <code>${short(l.args.agent!)}</code> revoked. Anything it signed before no longer works.`);
         }
 
@@ -350,7 +374,23 @@ async function reportBlocked(tx: { hash: Hex; from: Address; input: Hex }) {
     .then((r) => r.json())
     .catch(() => null)) as { revert_reason?: { parameters?: { value?: string }[] } } | null;
   const code = detail?.revert_reason?.parameters?.[0]?.value;
-  const reason = code !== undefined ? reasonOf(Number(code)) : null;
+  await notifyBlocked({ owner, agent, merchant, amount, hash: tx.hash, reason: code !== undefined ? reasonOf(Number(code)) : null });
+}
+
+/** One blocked payment, from a PaymentBlocked event or a reverted transaction. Bursts are grouped. */
+async function notifyBlocked(b: {
+  owner: Address;
+  agent: Address;
+  merchant: Address;
+  amount: bigint;
+  hash: Hex;
+  reason: Reason | null;
+  strikes?: number;
+  lockedOut?: boolean;
+}) {
+  const { owner, agent, merchant, amount, reason } = b;
+  const tx = { hash: b.hash };
+  if (!chatsFor(owner).length || b.lockedOut) return; // a lock-out gets its own message
 
   const key = `blocked|${owner.toLowerCase()}|${agent.toLowerCase()}`;
   const now = Date.now();
@@ -365,6 +405,7 @@ async function reportBlocked(tx: { hash: Hex; from: Address; input: Hex }) {
           `🚫 <b>Blocked payment</b>`,
           `Agent <code>${short(agent)}</code> tried to pay <b>${amt(amount)}</b> to <code>${esc(merchant)}</code>${txLink(tx.hash)}`,
           `SpendShield refused it (${esc(why)}). Nothing was paid.`,
+          ...(b.strikes ? [`Strike ${b.strikes}, recorded on chain. Too many and SpendShield locks the agent out by itself.`] : []),
         ].join("\n"),
       );
     }

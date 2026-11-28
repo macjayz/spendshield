@@ -35,6 +35,25 @@ export function reasonOf(code: number | bigint): Reason {
   return REASONS[Number(code)] ?? "OK";
 }
 
+/**
+ * Refusals that look like a tricked agent: too big, or to a merchant the owner never approved.
+ * The contract doesn't revert these. It records them on chain (`PaymentBlocked`) as a strike, and
+ * after `tripwireOf(owner)` strikes in a row (default 3 within an hour) it locks the agent out
+ * (`AgentLockedOut`). Every other refusal still reverts.
+ */
+export function isStrike(r: Reason): boolean {
+  return r === "OverPerPaymentCap" || r === "MerchantNotAllowed";
+}
+
+/** What the agent should be told after a strike. */
+export function strikeText(strikes: number, maxStrikes: number): string {
+  if (maxStrikes === 0) return "Recorded on chain. Nothing moved.";
+  const left = maxStrikes - strikes;
+  return left <= 0
+    ? `Strike ${strikes} of ${maxStrikes}: SpendShield locked this agent out. Only the owner can grant it a new session.`
+    : `Strike ${strikes} of ${maxStrikes}, recorded on chain. ${left} more and SpendShield locks this agent out.`;
+}
+
 /** Reasons where asking the owner (requestApproval) makes sense. */
 export function needsApproval(r: Reason): boolean {
   return r === "OverPerPaymentCap" || r === "MerchantNotAllowed" || r === "OverPeriodBudget";

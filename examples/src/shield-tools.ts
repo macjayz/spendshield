@@ -5,15 +5,17 @@
  *
  * Tool names, descriptions and JSON schemas live here, and so does what each tool does on chain.
  */
-import { createWalletClient, formatUnits, http, isAddress, isHex, keccak256, parseUnits, toHex, type Address, type Hash, type Hex } from "viem";
+import { createWalletClient, formatUnits, http, isAddress, isHex, keccak256, parseEventLogs, parseUnits, toHex, type Address, type Hash, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
   agentPaymentTypedData,
   aevumTestnet,
   approvalRequestTypedData,
+  isStrike,
   REASON_TEXT,
   reasonOf,
   spendShieldAbi,
+  strikeText,
   txUrl,
   type Reason,
 } from "@aevum-kit/aevum";
@@ -118,8 +120,13 @@ export async function createShieldTools({ log = (i, m) => console.log(`${i}  ${m
   const policyCheck = async (merchant: Address, amount: bigint, ref: Hex) =>
     reasonOf(await client.readContract({ address: shield, abi: spendShieldAbi, functionName: "check", args: [owner, agent.address, merchant, amount, ref] }));
 
+  /**
+   * A strike (over the cap, or a merchant the owner never approved) always goes on chain: SpendShield
+   * records it, counts it, and locks the agent out after too many. Other refusals stay off chain
+   * unless proofOnchain is set.
+   */
   async function pay(merchant: Address, amount: bigint, ref: Hex, reason: Reason): Promise<string> {
-    if (reason !== "OK" && !proofOnchain) {
+    if (reason !== "OK" && !isStrike(reason) && !proofOnchain) {
       return JSON.stringify({ paid: false, blockedBy: "SpendShield", reason, explanation: REASON_TEXT[reason] });
     }
     const deadline = BigInt(Math.floor(Date.now() / 1000) + 600);
@@ -131,12 +138,29 @@ export async function createShieldTools({ log = (i, m) => console.log(`${i}  ${m
       functionName: "payWithSig",
       args: [owner, agent.address, merchant, amount, ref, deadline, signature],
     } as const;
-    // A refused payment can't be gas-estimated, so it gets a fixed limit; the revert then lands on chain as proof.
+    // A refusal that reverts can't be gas-estimated, so refusals get a fixed limit; the revert then lands on chain as proof.
     const hash = await submitter.writeContract({ ...call, type: "legacy", ...(reason === "OK" ? {} : { gas: 300_000n }) });
     const receipt = await client.waitForTransactionReceipt({ hash });
-    if (receipt.status === "success") {
+    // A recorded strike is a successful transaction too, so read what the contract did, not the status.
+    const events = receipt.status === "success" ? parseEventLogs({ abi: spendShieldAbi, logs: receipt.logs }) : [];
+    if (events.some((e) => e.eventName === "AgentPaid")) {
       log("💸", `Paid ${formatUnits(amount, DECIMALS)} tUSD8: ${show(hash)}`);
       return JSON.stringify({ paid: true, payment_proof: `tx:${hash}` });
+    }
+    const blocked = events.find((e) => e.eventName === "PaymentBlocked");
+    if (blocked?.eventName === "PaymentBlocked") {
+      const strikes = Number(blocked.args.strikes);
+      const lockedOut = events.some((e) => e.eventName === "AgentLockedOut");
+      const [maxStrikes] = await client.readContract({ address: shield, abi: spendShieldAbi, functionName: "tripwireOf", args: [owner] });
+      log(lockedOut ? "🔒" : "⛔", `Blocked and recorded on chain, strike ${strikes}${lockedOut ? ": agent locked out" : ""}: ${show(hash)}`);
+      return JSON.stringify({
+        paid: false,
+        blockedBy: "SpendShield (on chain)",
+        reason,
+        explanation: `${REASON_TEXT[reason]} ${strikeText(strikes, maxStrikes)}`,
+        lockedOut,
+        tx: show(hash),
+      });
     }
     log("⛔", `Blocked on chain (transaction reverted): ${show(hash)}`);
     return JSON.stringify({ paid: false, blockedBy: "SpendShield (on chain)", reason, explanation: REASON_TEXT[reason], tx: show(hash) });
@@ -184,6 +208,8 @@ export async function createShieldTools({ log = (i, m) => console.log(`${i}  ${m
           periodSeconds: s.policy.period,
           ownerVaultBalance: formatUnits(vault, DECIMALS),
           sessionActive: s.active,
+          strikes: await client.readContract({ address: shield, abi: spendShieldAbi, functionName: "strikesOf", args: [owner, agent.address] }),
+          note: "A payment over the cap or to a merchant the owner never approved is recorded on chain as a strike. Too many strikes and SpendShield locks you out.",
         });
       }
       case "check_payment":
