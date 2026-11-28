@@ -14,7 +14,7 @@ export default function DemoPage() {
     <main className="shell stack">
       <div className="page-head">
         <div>
-          <p className="eyebrow">Demo · 3:38 · recorded live on Aevum testnet</p>
+          <p className="eyebrow">Demo · 3:39 · recorded live on Aevum testnet</p>
           <h1>We hacked our own AI agent. The contract said no.</h1>
           <p className="lede">
             A real AI agent buys live data with a budget we set. Then we make it obey a hidden instruction to pay an attacker. SpendShield blocks every try on
@@ -59,11 +59,11 @@ export default function DemoPage() {
             <b>1:59</b> The failed attack on the Aevum explorer.
           </li>
           <li>
-            <b>2:08</b> New since recording, subtitled: the tripwire. The same attack, live; on the third try the contract locks the agent out by
+            <b>2:08</b> New since recording: the tripwire. The same attack, live; on the third try the contract locks the agent out by
             itself, and the lock-out is an event on the explorer.
           </li>
           <li>
-            <b>2:51</b> One click freezes every agent.
+            <b>2:52</b> One click freezes every agent.
           </li>
         </ul>
         <p className="fine" style={{ marginTop: 14 }}>
