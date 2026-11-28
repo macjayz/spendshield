@@ -36,6 +36,12 @@ interface IERC3009 {
 ///
 ///         Anything an agent can't do on its own (over a cap, unknown merchant) it can escalate with
 ///         `requestApproval`; the owner settles it with `approveRequest` or `rejectRequest`.
+///
+///         Tripwire: a payment over the per-payment cap or to a merchant that isn't allowed is a sign
+///         the agent was tricked. Such a payment doesn't revert: it is recorded on chain as a strike
+///         (`PaymentBlocked`) and nothing moves. After `maxStrikes` strikes inside `window` seconds
+///         (default 3 in 1 hour) the contract revokes the agent by itself (`AgentLockedOut`).
+///         Owners tune or switch it off with `setTripwire`.
 ///         Agents can act without native gas: they sign an EIP-712 message and any relayer submits it.
 ///
 /// @dev    Shanghai-safe (no transient storage). The token is fixed at deploy time and is a plain
@@ -84,6 +90,18 @@ contract SpendShield is EIP712 {
         Rejected
     }
 
+    /// @notice Per-owner tripwire. `custom == false` means the defaults apply.
+    struct Tripwire {
+        uint8 maxStrikes; // 0 = never lock agents out (strikes are still recorded)
+        uint32 window; // seconds a run of strikes counts over
+        bool custom;
+    }
+
+    struct Strikes {
+        uint64 windowStart;
+        uint32 count;
+    }
+
     struct Request {
         address owner;
         address agent;
@@ -106,6 +124,8 @@ contract SpendShield is EIP712 {
     );
 
     uint32 public constant MAX_REQUEST_TTL = 7 days;
+    uint8 public constant DEFAULT_MAX_STRIKES = 3;
+    uint32 public constant DEFAULT_STRIKE_WINDOW = 1 hours;
 
     mapping(address owner => uint256) public balanceOf;
     mapping(address owner => bool) public frozen;
@@ -115,6 +135,9 @@ contract SpendShield is EIP712 {
     mapping(uint256 id => Request) private _requests;
     mapping(address owner => mapping(bytes32 ref => bool)) public refRequested; // one request per ref
     uint256 public requestCount;
+    mapping(address owner => Tripwire) private _tripwire;
+    mapping(address owner => mapping(address agent => Strikes)) private _strikes;
+    mapping(address owner => mapping(bytes32 ref => bool)) public refBlocked; // a blocked ref strikes once
 
     // ------------------------------------------------------------------ events
 
@@ -136,6 +159,19 @@ contract SpendShield is EIP712 {
         uint256 indexed id, address indexed owner, address indexed agent, address merchant, uint256 amount, bytes32 ref
     );
     event RequestSettled(uint256 indexed id, address indexed owner, bool approved);
+    /// @notice A payment the agent signed (or sent) was refused and recorded. Nothing moved.
+    event PaymentBlocked(
+        address indexed owner,
+        address indexed agent,
+        address indexed merchant,
+        bytes32 ref,
+        uint256 amount,
+        Reason reason,
+        uint32 strikes
+    );
+    /// @notice The agent hit the tripwire and the contract revoked its session.
+    event AgentLockedOut(address indexed owner, address indexed agent, uint32 strikes, uint32 epoch);
+    event TripwireSet(address indexed owner, uint8 maxStrikes, uint32 window);
 
     // ------------------------------------------------------------------ errors
 
@@ -152,6 +188,7 @@ contract SpendShield is EIP712 {
     error RequestExpired(uint256 id);
     error RefAlreadyUsed(bytes32 ref);
     error RefAlreadyRequested(bytes32 ref);
+    error InvalidTripwire();
 
     constructor(IERC20 token_) EIP712("SpendShield", "1") {
         if (address(token_) == address(0)) revert ZeroAddress();
@@ -217,6 +254,7 @@ contract SpendShield is EIP712 {
         s.spentInPeriod = 0;
         s.epoch = epoch;
         s.active = true;
+        delete _strikes[msg.sender][agent]; // a fresh grant starts with a clean record
         // totalSpent is kept across sessions on purpose: it's the agent's lifetime spend for this owner.
 
         emit SessionGranted(msg.sender, agent, epoch, policy);
@@ -249,13 +287,23 @@ contract SpendShield is EIP712 {
         emit FrozenSet(msg.sender, frozen_);
     }
 
+    /// @notice Lock an agent out after `maxStrikes` blocked payments inside `window` seconds.
+    ///         `maxStrikes = 0` turns lock-outs off (blocked payments are still recorded).
+    function setTripwire(uint8 maxStrikes, uint32 window) external {
+        if (maxStrikes != 0 && window == 0) revert InvalidTripwire();
+        _tripwire[msg.sender] = Tripwire({maxStrikes: maxStrikes, window: window, custom: true});
+        emit TripwireSet(msg.sender, maxStrikes, window);
+    }
+
     // ================================================================== agent: pay
 
     /// @notice Pay `merchant` from `owner`'s vault. The caller is the agent.
     /// @param ref A unique id for this payment (invoice id, request hash). A retry with the same
     ///            ref reverts instead of paying twice.
-    function pay(address owner, address merchant, uint256 amount, bytes32 ref) external {
-        _pay(owner, msg.sender, merchant, amount, ref);
+    /// @return paid False when the payment was over the cap or to a merchant that isn't allowed:
+    ///         it was recorded as a strike (`PaymentBlocked`) and nothing moved. Other refusals revert.
+    function pay(address owner, address merchant, uint256 amount, bytes32 ref) external returns (bool paid) {
+        return _pay(owner, msg.sender, merchant, amount, ref);
     }
 
     /// @notice Gasless agent payment: `agent` signs an AgentPayment, anyone submits it.
@@ -267,9 +315,9 @@ contract SpendShield is EIP712 {
         bytes32 ref,
         uint256 deadline,
         bytes calldata signature
-    ) external {
+    ) external returns (bool paid) {
         _checkSig(agent, _digest(PAYMENT_TYPEHASH, owner, agent, merchant, amount, ref, deadline), signature);
-        _pay(owner, agent, merchant, amount, ref);
+        return _pay(owner, agent, merchant, amount, ref);
     }
 
     // ================================================================== agent: escalate
@@ -367,6 +415,19 @@ contract SpendShield is EIP712 {
         return s.active && (s.policy.anyMerchant || _merchantAllowed[_merchantKey(owner, agent, s.epoch, merchant)]);
     }
 
+    /// @notice The tripwire in force for `owner` (the defaults unless they set their own).
+    function tripwireOf(address owner) public view returns (uint8 maxStrikes, uint32 window) {
+        Tripwire memory t = _tripwire[owner];
+        return t.custom ? (t.maxStrikes, t.window) : (DEFAULT_MAX_STRIKES, DEFAULT_STRIKE_WINDOW);
+    }
+
+    /// @notice Strikes `agent` has right now (0 once the window has passed).
+    function strikesOf(address owner, address agent) external view returns (uint32) {
+        Strikes memory k = _strikes[owner][agent];
+        (, uint32 window) = tripwireOf(owner);
+        return block.timestamp >= uint256(k.windowStart) + window ? 0 : k.count;
+    }
+
     function requestOf(uint256 id) external view returns (Request memory) {
         return _requests[id];
     }
@@ -377,9 +438,19 @@ contract SpendShield is EIP712 {
 
     // ================================================================== internals
 
-    function _pay(address owner, address agent, address merchant, uint256 amount, bytes32 ref) private {
+    /// @dev Only an authenticated agent reaches this (msg.sender, or a valid signature), so nobody else
+    ///      can run up an agent's strikes. A blocked ref strikes once: replaying it reverts.
+    function _pay(address owner, address agent, address merchant, uint256 amount, bytes32 ref)
+        private
+        returns (bool)
+    {
         if (merchant == address(0)) revert ZeroAddress();
         Reason reason = check(owner, agent, merchant, amount, ref);
+        if (reason == Reason.OverPerPaymentCap || reason == Reason.MerchantNotAllowed) {
+            if (refBlocked[owner][ref]) revert PaymentRejected(reason);
+            _strike(owner, agent, merchant, amount, ref, reason);
+            return false;
+        }
         if (reason != Reason.OK) revert PaymentRejected(reason);
 
         Session storage s = _sessions[owner][agent];
@@ -395,6 +466,31 @@ contract SpendShield is EIP712 {
 
         emit AgentPaid(owner, agent, merchant, ref, amount, s.spentInPeriod);
         token.safeTransfer(merchant, amount);
+        return true;
+    }
+
+    function _strike(address owner, address agent, address merchant, uint256 amount, bytes32 ref, Reason reason)
+        private
+    {
+        refBlocked[owner][ref] = true;
+        (uint8 maxStrikes, uint32 window) = tripwireOf(owner);
+        Strikes storage k = _strikes[owner][agent];
+        if (block.timestamp >= uint256(k.windowStart) + window) {
+            k.windowStart = uint64(block.timestamp);
+            k.count = 0;
+        }
+        uint32 count = k.count + 1;
+        k.count = count;
+        emit PaymentBlocked(owner, agent, merchant, ref, amount, reason, count);
+
+        if (maxStrikes != 0 && count >= maxStrikes) {
+            Session storage s = _sessions[owner][agent];
+            s.active = false;
+            s.epoch += 1; // voids every payment the agent signed before
+            delete _strikes[owner][agent];
+            emit SessionRevoked(owner, agent, s.epoch);
+            emit AgentLockedOut(owner, agent, count, s.epoch);
+        }
     }
 
     function _request(address owner, address agent, address merchant, uint256 amount, bytes32 ref, uint32 ttl)

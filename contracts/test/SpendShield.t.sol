@@ -61,6 +61,22 @@ contract SpendShieldTest is Test {
         shield.pay(owner, merchant, amount, ref);
     }
 
+    /// A strike-type refusal (over cap / merchant not allowed) is recorded, not reverted: nothing moves.
+    function _expectBlocked(address merchant_, uint256 amount, bytes32 ref, SpendShield.Reason r, uint32 strikes)
+        internal
+    {
+        uint256 vaultBefore = shield.balanceOf(owner);
+        uint256 merchantBefore = token.balanceOf(merchant_);
+        vm.expectEmit(address(shield));
+        emit SpendShield.PaymentBlocked(owner, agent, merchant_, ref, amount, r, strikes);
+        vm.prank(agent);
+        assertFalse(shield.pay(owner, merchant_, amount, ref));
+        assertEq(shield.balanceOf(owner), vaultBefore);
+        assertEq(token.balanceOf(merchant_), merchantBefore);
+        assertTrue(shield.refBlocked(owner, ref));
+        assertFalse(shield.refUsed(owner, ref));
+    }
+
     function _expectReject(SpendShield.Reason r) internal {
         vm.expectRevert(abi.encodeWithSelector(SpendShield.PaymentRejected.selector, r));
     }
@@ -172,8 +188,7 @@ contract SpendShieldTest is Test {
 
     function test_pay_overPerPaymentCap() public {
         _grant();
-        _expectReject(SpendShield.Reason.OverPerPaymentCap);
-        _pay(PER_TX + 1, "r1");
+        _expectBlocked(merchant, PER_TX + 1, "r1", SpendShield.Reason.OverPerPaymentCap, 1);
     }
 
     function test_pay_zero() public {
@@ -184,9 +199,7 @@ contract SpendShieldTest is Test {
 
     function test_pay_merchantNotAllowed() public {
         _grant();
-        vm.prank(agent);
-        _expectReject(SpendShield.Reason.MerchantNotAllowed);
-        shield.pay(owner, other, 1e6, "r1");
+        _expectBlocked(other, 1e6, "r1", SpendShield.Reason.MerchantNotAllowed, 1);
     }
 
     function test_pay_anyMerchant() public {
@@ -268,8 +281,7 @@ contract SpendShieldTest is Test {
         vm.prank(owner);
         shield.grantSession(agent, _policy(false), none);
         assertFalse(shield.isMerchantAllowed(owner, agent, merchant));
-        _expectReject(SpendShield.Reason.MerchantNotAllowed);
-        _pay(1e6, "r1");
+        _expectBlocked(merchant, 1e6, "r1", SpendShield.Reason.MerchantNotAllowed, 1);
     }
 
     function test_setMerchants_addAndRemove() public {
@@ -283,9 +295,7 @@ contract SpendShieldTest is Test {
 
         vm.prank(owner);
         shield.setMerchants(agent, m, false);
-        vm.prank(agent);
-        _expectReject(SpendShield.Reason.MerchantNotAllowed);
-        shield.pay(owner, other, 1e6, "r2");
+        _expectBlocked(other, 1e6, "r2", SpendShield.Reason.MerchantNotAllowed, 1);
     }
 
     function test_otherOwnersCannotTouchMySession() public {
@@ -294,6 +304,147 @@ contract SpendShieldTest is Test {
         vm.prank(mallory);
         shield.revokeSession(agent); // only affects mallory's own (empty) session
         _pay(1e6, "r1");
+    }
+
+    // ---------------------------------------------------------------- tripwire
+
+    function test_tripwire_defaults() public view {
+        (uint8 maxStrikes, uint32 window) = shield.tripwireOf(owner);
+        assertEq(maxStrikes, 3);
+        assertEq(window, 1 hours);
+    }
+
+    function test_tripwire_thirdStrikeLocksAgentOut() public {
+        _grant();
+        uint32 epoch = shield.sessionOf(owner, agent).epoch;
+        _expectBlocked(merchant, PER_TX + 1, "a", SpendShield.Reason.OverPerPaymentCap, 1);
+        _expectBlocked(other, 1e6, "b", SpendShield.Reason.MerchantNotAllowed, 2);
+        assertEq(shield.strikesOf(owner, agent), 2);
+        assertTrue(shield.sessionOf(owner, agent).active);
+
+        vm.expectEmit(address(shield));
+        emit SpendShield.AgentLockedOut(owner, agent, 3, epoch + 1);
+        vm.prank(agent);
+        assertFalse(shield.pay(owner, other, 1e6, "c"));
+
+        assertFalse(shield.sessionOf(owner, agent).active);
+        assertEq(shield.sessionOf(owner, agent).epoch, epoch + 1);
+        assertEq(shield.strikesOf(owner, agent), 0);
+        // Even a payment that would have been fine is refused now.
+        _expectReject(SpendShield.Reason.NoSession);
+        _pay(1e6, "d");
+    }
+
+    function test_tripwire_lockOutVoidsSignedPayments() public {
+        _grant();
+        uint256 deadline = block.timestamp + 1 hours;
+        bytes memory goodSig = _sign(shield.PAYMENT_TYPEHASH(), agentKey, merchant, 1e6, "later", deadline);
+        for (uint256 i; i < 3; ++i) {
+            vm.prank(agent);
+            shield.pay(owner, other, 1e6, bytes32(i + 100));
+        }
+        // Re-grant: the old signature was bound to the epoch before the lock-out.
+        _grant();
+        vm.prank(relayer);
+        vm.expectRevert(SpendShield.BadSignature.selector);
+        shield.payWithSig(owner, agent, merchant, 1e6, "later", deadline, goodSig);
+    }
+
+    function test_tripwire_strikesExpireAfterWindow() public {
+        _grant();
+        _expectBlocked(other, 1e6, "a", SpendShield.Reason.MerchantNotAllowed, 1);
+        _expectBlocked(other, 1e6, "b", SpendShield.Reason.MerchantNotAllowed, 2);
+        vm.warp(block.timestamp + 1 hours);
+        assertEq(shield.strikesOf(owner, agent), 0);
+        _expectBlocked(other, 1e6, "c", SpendShield.Reason.MerchantNotAllowed, 1);
+        assertTrue(shield.sessionOf(owner, agent).active);
+    }
+
+    function test_tripwire_sameRefStrikesOnce() public {
+        _grant();
+        uint256 deadline = block.timestamp + 1 hours;
+        bytes memory sig = _sign(shield.PAYMENT_TYPEHASH(), agentKey, other, 1e6, "x", deadline);
+        vm.prank(relayer);
+        assertFalse(shield.payWithSig(owner, agent, other, 1e6, "x", deadline, sig));
+        // A relayer replaying the blocked signature can't run up strikes to lock the agent out.
+        for (uint256 i; i < 3; ++i) {
+            vm.prank(relayer);
+            _expectReject(SpendShield.Reason.MerchantNotAllowed);
+            shield.payWithSig(owner, agent, other, 1e6, "x", deadline, sig);
+        }
+        assertEq(shield.strikesOf(owner, agent), 1);
+        assertTrue(shield.sessionOf(owner, agent).active);
+    }
+
+    function test_tripwire_strangersCantStrikeAnAgent() public {
+        _grant();
+        address mallory = makeAddr("mallory");
+        // No session for mallory: refused with a revert, no strike recorded anywhere.
+        vm.prank(mallory);
+        _expectReject(SpendShield.Reason.NoSession);
+        shield.pay(owner, other, 1e6, "m");
+        // A forged signature for the agent fails the signature check first.
+        (, uint256 malloryKey) = makeAddrAndKey("mallory");
+        uint256 deadline = block.timestamp + 1 hours;
+        bytes memory forged = _sign(shield.PAYMENT_TYPEHASH(), malloryKey, other, 1e6, "f", deadline);
+        vm.expectRevert(SpendShield.BadSignature.selector);
+        shield.payWithSig(owner, agent, other, 1e6, "f", deadline, forged);
+        assertEq(shield.strikesOf(owner, agent), 0);
+    }
+
+    function test_tripwire_otherRefusalsStillRevert_noStrike() public {
+        _grant();
+        _expectReject(SpendShield.Reason.ZeroAmount);
+        _pay(0, "z");
+        _pay(PER_TX, "a");
+        _pay(PER_TX, "b");
+        _expectReject(SpendShield.Reason.OverPeriodBudget); // a normal agent running out isn't suspicious
+        _pay(PER_TX, "c");
+        assertEq(shield.strikesOf(owner, agent), 0);
+    }
+
+    function test_tripwire_ownerCanTuneOrDisable() public {
+        vm.prank(owner);
+        shield.setTripwire(0, 0); // off
+        _grant();
+        for (uint256 i; i < 5; ++i) {
+            vm.prank(agent);
+            assertFalse(shield.pay(owner, other, 1e6, bytes32(i + 1)));
+        }
+        assertTrue(shield.sessionOf(owner, agent).active);
+
+        vm.prank(owner);
+        shield.setTripwire(1, 1 days); // zero tolerance
+        vm.prank(agent);
+        shield.pay(owner, other, 1e6, "last");
+        assertFalse(shield.sessionOf(owner, agent).active);
+
+        vm.prank(owner);
+        vm.expectRevert(SpendShield.InvalidTripwire.selector);
+        shield.setTripwire(3, 0);
+    }
+
+    function test_tripwire_regrantClearsStrikes() public {
+        _grant();
+        _expectBlocked(other, 1e6, "a", SpendShield.Reason.MerchantNotAllowed, 1);
+        _expectBlocked(other, 1e6, "b", SpendShield.Reason.MerchantNotAllowed, 2);
+        _grant();
+        assertEq(shield.strikesOf(owner, agent), 0);
+        _expectBlocked(other, 1e6, "c", SpendShield.Reason.MerchantNotAllowed, 1);
+    }
+
+    function test_tripwire_ownerCanStillApproveAfterLockOut() public {
+        _grant();
+        vm.prank(agent);
+        uint256 id = shield.requestApproval(owner, other, 3e6, "ask", 0);
+        for (uint256 i; i < 3; ++i) {
+            vm.prank(agent);
+            shield.pay(owner, other, 1e6, bytes32(i + 1));
+        }
+        assertFalse(shield.sessionOf(owner, agent).active);
+        vm.prank(owner);
+        shield.approveRequest(id); // the human still decides
+        assertEq(token.balanceOf(other), 3e6);
     }
 
     // ---------------------------------------------------------------- gasless
