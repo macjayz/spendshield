@@ -50,6 +50,14 @@ export default function ShieldPage() {
   const wallet = useReadContract({ address: tokenAddr, abi: erc20Abi, functionName: "balanceOf", args: me ? [me] : undefined, chainId, query: { enabled: ready } });
   const vault = useReadContract({ address: shield, abi: spendShieldAbi, functionName: "balanceOf", args: owner ? [owner] : undefined, chainId, query: { enabled: canRead } });
   const frozen = useReadContract({ address: shield, abi: spendShieldAbi, functionName: "frozen", args: owner ? [owner] : undefined, chainId, query: { enabled: canRead } });
+  const tripwire = useReadContract({ address: shield, abi: spendShieldAbi, functionName: "tripwireOf", args: owner ? [owner] : undefined, chainId, query: { enabled: canRead } });
+  const [twStrikes, setTwStrikes] = useState("3");
+  const [twMinutes, setTwMinutes] = useState("60");
+  useEffect(() => {
+    if (!tripwire.data) return;
+    setTwStrikes(String(tripwire.data[0]));
+    setTwMinutes(String(Math.round(tripwire.data[1] / 60)));
+  }, [tripwire.data]);
 
   // Public, no wallet needed: what every vault's agents have done, so visitors see it working first.
   const network = useQuery({
@@ -88,15 +96,20 @@ export default function ShieldPage() {
       const grants = mine("SessionGranted");
       const asks = mine("ApprovalRequested");
       const paid = mine("AgentPaid");
+      const lockouts = mine("AgentLockedOut");
 
       const agents = [...new Set(grants.map((g) => g.args.agent as Address))];
       const sessions = await Promise.all(
         agents.map(async (agent) => {
-          const [s, left] = await Promise.all([
+          const [s, left, strikes] = await Promise.all([
             client!.readContract({ address: shield!, abi: spendShieldAbi, functionName: "sessionOf", args: [owner!, agent] }),
             client!.readContract({ address: shield!, abi: spendShieldAbi, functionName: "remaining", args: [owner!, agent] }),
+            client!.readContract({ address: shield!, abi: spendShieldAbi, functionName: "strikesOf", args: [owner!, agent] }),
           ]);
-          return { agent, s, left };
+          // Locked out = the tripwire revoked it, and the owner hasn't granted it again since.
+          const lockout = lockouts.filter((l) => l.args.agent?.toLowerCase() === agent.toLowerCase()).at(-1);
+          const lockedOut = !s.active && lockout !== undefined && lockout.args.epoch === s.epoch;
+          return { agent, s, left, strikes, lockedOut, lockoutTx: lockedOut ? lockout?.transactionHash : undefined };
         }),
       );
       const requests = await Promise.all(
@@ -418,6 +431,41 @@ export default function ShieldPage() {
       </section>
 
       <section className="card">
+        <h2>Tripwire</h2>
+        <p className="sub">
+          A payment over the cap or to a merchant you never approved is a sign the agent was tricked. SpendShield blocks it, records it on chain as a
+          strike, and locks the agent out by itself after too many.
+        </p>
+        <p className="fine">
+          Now:{" "}
+          {!tripwire.data
+            ? "…"
+            : tripwire.data[0] === 0
+              ? "off (strikes are recorded, nobody is locked out)"
+              : `lock an agent out after ${tripwire.data[0]} strike${tripwire.data[0] === 1 ? "" : "s"} within ${Math.round(tripwire.data[1] / 60)} minutes`}
+        </p>
+        <div className="form" style={{ marginTop: 12 }}>
+          <label>
+            Strikes before lock-out (0 = off)
+            <input className="field" inputMode="numeric" value={twStrikes} onChange={(e) => setTwStrikes(e.target.value.replace(/\D/g, ""))} />
+          </label>
+          <label>
+            Within (minutes)
+            <input className="field" inputMode="numeric" value={twMinutes} onChange={(e) => setTwMinutes(e.target.value.replace(/\D/g, ""))} />
+          </label>
+        </div>
+        <div className="actions">
+          <button
+            className="btn secondary"
+            disabled={!act || !!busy || Number(twStrikes) > 255 || (Number(twStrikes) > 0 && !(Number(twMinutes) > 0))}
+            onClick={() => send("Set tripwire", () => call("setTripwire", [Number(twStrikes), Number(twMinutes) * 60]))}
+          >
+            Save tripwire
+          </button>
+        </div>
+      </section>
+
+      <section className="card">
         <h2>Give an agent a budget</h2>
         <p className="sub">The agent signs with its own key. It can never withdraw, and it can only pay inside these limits.</p>
         <div className="form">
@@ -481,12 +529,13 @@ export default function ShieldPage() {
                   <th className="right">Can still spend</th>
                   <th className="right">Lifetime</th>
                   <th className="right">Open requests</th>
+                  <th className="right">Strikes</th>
                   <th>Expires</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {h.sessions.slice(0, sessionPage.shown).map(({ agent: a, s, left }) => {
+                {h.sessions.slice(0, sessionPage.shown).map(({ agent: a, s, left, strikes, lockedOut, lockoutTx }) => {
                   const expired = Number(s.policy.expiresAt) * 1000 < Date.now();
                   const periodOver = Date.now() / 1000 >= Number(s.periodStart) + s.policy.period;
                   const spent = periodOver ? 0n : s.spentInPeriod;
@@ -495,7 +544,19 @@ export default function ShieldPage() {
                     <tr key={a}>
                       <td className="mono">{short(a)}</td>
                       <td>
-                        <span className="tag">{!s.active ? "Revoked" : expired ? "Expired" : frozen.data ? "Frozen" : "Active"}</span>
+                        {lockedOut ? (
+                          <span className="tag bad" title="It tried too many payments that were too big or to strangers, so the contract revoked it by itself.">
+                            {lockoutTx && net.hasExplorer ? (
+                              <a href={txUrl(lockoutTx)} target="_blank" rel="noreferrer">
+                                Locked out ↗
+                              </a>
+                            ) : (
+                              "Locked out"
+                            )}
+                          </span>
+                        ) : (
+                          <span className="tag">{!s.active ? "Revoked" : expired ? "Expired" : frozen.data ? "Frozen" : "Active"}</span>
+                        )}
                       </td>
                       <td className="right num">{fmt(s.policy.maxPerPayment)}</td>
                       <td>
@@ -511,6 +572,7 @@ export default function ShieldPage() {
                       <td className="right num">
                         {openFor(a) > FLOOD_AT ? <span className="tag bad">⚠ {openFor(a)}</span> : openFor(a)}
                       </td>
+                      <td className="right num">{tripwire.data && tripwire.data[0] > 0 ? `${strikes} / ${tripwire.data[0]}` : strikes}</td>
                       <td className="fine">{new Date(Number(s.policy.expiresAt) * 1000).toLocaleString()}</td>
                       <td>
                         {act && s.active && (
