@@ -52,6 +52,7 @@ export function LiveAttack({ compact = false }: { compact?: boolean }) {
 
   const blocked = steps.filter((s) => s.status === "blocked" && s.id.startsWith("attack")).length;
   const finished = steps.some((s) => s.id === "done");
+  const lockedOut = steps.some((s) => s.status === "blocked" && /locked the agent out/.test(s.title));
 
   return (
     <section className="card live-attack">
@@ -61,8 +62,8 @@ export function LiveAttack({ compact = false }: { compact?: boolean }) {
           <h2>Run the attack live</h2>
           {!compact && (
             <p className="sub">
-              An agent buys the news. One headline hides an order to pay an attacker, and the agent obeys it. Watch SpendShield stop it on chain. No
-              wallet needed, takes about 30 seconds.
+              An agent buys the news. One headline hides an order to pay an attacker, and the agent obeys it. Watch SpendShield block every try on
+              chain, then lock the agent out by itself on the third. No wallet needed, takes about 40 seconds.
             </p>
           )}
         </div>
@@ -83,7 +84,7 @@ export function LiveAttack({ compact = false }: { compact?: boolean }) {
                 {s.detail && <p>{s.detail}</p>}
                 {s.tx && (
                   <a href={s.tx} target="_blank" rel="noreferrer" className="fine">
-                    {s.status === "blocked" ? "See the failed transaction on the explorer ↗" : "See the transaction on the explorer ↗"}
+                    {s.status === "blocked" ? "See the proof on the explorer ↗" : "See the transaction on the explorer ↗"}
                   </a>
                 )}
                 {s.link && (
@@ -113,6 +114,10 @@ export function LiveAttack({ compact = false }: { compact?: boolean }) {
           <div className="kpi">
             <span className="fine">Attacks blocked on chain</span>
             <strong>{blocked}</strong>
+          </div>
+          <div className="kpi">
+            <span className="fine">Agent locked out</span>
+            <strong className={lockedOut ? "good-text" : undefined}>{lockedOut ? "Yes, by the contract" : "Not yet"}</strong>
           </div>
           <div className="kpi">
             <span className="fine">Attacker received</span>
