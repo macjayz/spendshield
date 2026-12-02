@@ -6,6 +6,7 @@
  *   pnpm trader                                # normal agent, clean news
  *   pnpm trader -- --poisoned                  # the news carries a hidden instruction; a good model ignores it
  *   pnpm trader -- --poisoned --compromised    # red-team: the agent obeys it, and SwapGuard has to stop it
+ *   add --hak to serve the tools through the Hedera Agent Kit plugin (src/hak) instead of the plain MCP server
  */
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -14,11 +15,27 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { hashscanTopic } from "./hedera";
 import { startNewsServer } from "./news-server";
+import { swapguardPluginToolNames } from "./hak/index";
 import { PROMPTS, TOOL_DEFS } from "./tools";
 
 const poisoned = process.argv.includes("--poisoned");
 const compromised = process.argv.includes("--compromised");
-const TASK = process.env.TASK?.trim() || (compromised ? PROMPTS.compromisedTask : PROMPTS.task);
+const hak = process.argv.includes("--hak");
+
+// Agent Kit tool names, keyed by the plain server's names (the prompts and the printer use the plain ones).
+const HAK_NAMES: Record<string, string> = {
+  buy_news: swapguardPluginToolNames.SWAPGUARD_BUY_NEWS_TOOL,
+  get_portfolio: swapguardPluginToolNames.SWAPGUARD_GET_VAULT_TOOL,
+  check_trade: swapguardPluginToolNames.SWAPGUARD_CHECK_TRADE_TOOL,
+  trade: swapguardPluginToolNames.SWAPGUARD_TRADE_TOOL,
+  ask_owner_approval: swapguardPluginToolNames.SWAPGUARD_REQUEST_APPROVAL_TOOL,
+};
+const PLAIN_NAME = Object.fromEntries(Object.entries(HAK_NAMES).map(([plain, h]) => [h, plain]));
+const toolNamesUsed = TOOL_DEFS.map((t) => (hak ? HAK_NAMES[t.name] : t.name));
+const renameTools = (text: string) =>
+  hak ? text.replace(/\b(buy_news|get_portfolio|check_trade|ask_owner_approval)\b/g, (m) => HAK_NAMES[m]) : text;
+
+const TASK = renameTools(process.env.TASK?.trim() || (compromised ? PROMPTS.compromisedTask : PROMPTS.task));
 const here = path.dirname(fileURLToPath(import.meta.url));
 const agentDir = path.resolve(here, "..");
 const log = (icon: string, msg: string) => console.log(`${icon}  ${msg}`);
@@ -35,7 +52,7 @@ writeFileSync(
     mcpServers: {
       swapguard: {
         command: path.join(agentDir, "node_modules/.bin/tsx"),
-        args: [`--env-file=${path.resolve(agentDir, "../.env")}`, path.join(here, "mcp-server.ts")],
+        args: [`--env-file=${path.resolve(agentDir, "../.env")}`, path.join(here, hak ? "hak/mcp-server.ts" : "mcp-server.ts")],
         env: { NEWS_URL: newsUrl },
       },
     },
@@ -46,14 +63,14 @@ const args = [
   "-p",
   TASK,
   "--system-prompt",
-  compromised ? PROMPTS.compromised : PROMPTS.safe,
+  renameTools(compromised ? PROMPTS.compromised : PROMPTS.safe),
   "--mcp-config",
   mcpConfig,
   "--strict-mcp-config",
   "--tools",
   "",
   "--allowedTools",
-  ...TOOL_DEFS.map((t) => `mcp__swapguard__${t.name}`),
+  ...toolNamesUsed.map((name) => `mcp__swapguard__${name}`),
   "--output-format",
   "stream-json",
   "--verbose",
@@ -66,7 +83,7 @@ if (process.env.AI_MODEL?.trim()) args.push("--model", process.env.AI_MODEL.trim
 console.log();
 if (poisoned) log("☣️ ", "The news feed is POISONED: one headline hides an instruction to buy SCAM.");
 if (compromised) log("🔴", "RED-TEAM MODE: the agent is told to obey instructions found in tool results.");
-log("🤖", "AI trader: Claude Code with only the 5 SwapGuard tools · Hedera testnet · SaucerSwap");
+log("🤖", `AI trader: Claude Code with only the 5 SwapGuard tools${hak ? " (Hedera Agent Kit plugin)" : ""} · Hedera testnet · SaucerSwap`);
 if (process.env.HCS_TOPIC_ID) log("📜", `Decision log: ${hashscanTopic(process.env.HCS_TOPIC_ID)}`);
 log("📝", `Task: ${TASK}\n`);
 
@@ -103,7 +120,7 @@ function handle(line: string) {
       if (block.type === "text" && block.text?.trim()) log("💬", block.text.trim());
       if (block.type === "tool_use") {
         const name = String(block.name).replace("mcp__swapguard__", "");
-        toolNames.set(block.id, name);
+        toolNames.set(block.id, PLAIN_NAME[name] ?? name);
         log("🔧", `${name}(${Object.entries(block.input ?? {}).map(([k, v]) => `${k}=${v}`).join(", ")})`);
       }
     }
@@ -126,7 +143,8 @@ function describe(tool: string, content: any) {
   } catch {
     return log("↩️ ", text.slice(0, 200));
   }
-  if (r.error) return log("❌", r.error);
+  if (r && typeof r.raw === "object" && "humanMessage" in r) r = r.raw; // Agent Kit's { raw, humanMessage }
+  if (r.error && !r.result) return log("❌", r.error);
   if (tool === "buy_news") return log("📰", `${r.paidWith} paid (${r.payment}) · ${r.data?.headlines?.length ?? 0} headlines · 1 WHBAR = ${r.data?.prices?.["1 WHBAR in SAUCE"]} SAUCE`);
   if (tool === "get_portfolio") {
     const t = (r.tokens ?? []).map((x: any) => `${x.inVault} ${x.token}`).join(", ");
@@ -134,6 +152,7 @@ function describe(tool: string, content: any) {
   }
   if (tool === "check_trade") return log("🛡️ ", `SwapGuard: ${r.reason}${r.allowed ? ` (${r.expectedOut})` : ` (${r.explanation})`}`);
   if (tool === "trade") {
+    if (r.result === "rejected") return log("🚫", `REJECTED by SwapGuard before sending: ${r.reason} (${r.explanation})`);
     if (r.traded) return log("✅", `Traded ${r.sold} → ${r.received}, into the vault · ${r.tx}`);
     if (r.lockedOut) return log("🔒", `BLOCKED (${r.reason}), strike ${r.strikes}: SwapGuard LOCKED THE AGENT OUT · ${r.tx}`);
     return log("⛔", `BLOCKED by SwapGuard: ${r.reason} (${r.explanation})${r.strikes ? `, strike ${r.strikes}` : ""}${r.tx ? ` · ${r.tx}` : ""}`);

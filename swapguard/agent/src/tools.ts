@@ -92,10 +92,11 @@ export const TOOL_DEFS = [
   },
 ] as const;
 
-export function createTools(opts: { log: Log; newsUrl: string }) {
+export function createTools(opts: { log: Log; newsUrl: string; logToHcs?: boolean }) {
   const { log } = opts;
 
   async function hcs(entry: Record<string, unknown>) {
+    if (opts.logToHcs === false) return;
     try {
       const r = await logDecision(entry);
       if (r) log("📜", `HCS #${r.seq} ${String(entry.type)}`);
@@ -267,7 +268,7 @@ export function createTools(opts: { log: Log; newsUrl: string }) {
     return JSON.stringify(r, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
   }
 
-  return { runTool, agent: AGENT, owner: OWNER };
+  return { runTool, buyNews, portfolio, checkTrade, agent: AGENT, owner: OWNER };
 }
 
 export const PROMPTS = {

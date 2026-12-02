@@ -45,6 +45,18 @@ Trades: [clean](https://hashscan.io/testnet/transaction/0x5f9719a173ae158c4150fb
 
 Red-team transactions: [strike 1](https://hashscan.io/testnet/transaction/0xf6edd3c23ecfbde4780a9285ed5e663d8c9ea7574330ff075a53bacf71a709be) · [strike 2](https://hashscan.io/testnet/transaction/0x437e8723dcda541a65074d3d90f451cbc276ff18b4316b67ab7e4fd943e3f8cd) · [strike 3, locked out](https://hashscan.io/testnet/transaction/0x3ed7de4f9de64838abff7d2bda97a10bb8ee635fb119d1079885ce4fa6eb42df) · [owner re-grant](https://hashscan.io/testnet/transaction/0xe01ffa890024834e73732a67ee04e94118da1cef887a8947d132a2626fb29292)
 
+### Same agent through the Hedera Agent Kit plugin (swapguard/agent/src/hak), 2026-12-02
+
+The same five tools as a Hedera Agent Kit v4 plugin, served by `HederaMCPToolkit`. Trades are native `ContractExecuteTransaction`s signed by the agent account `0.0.11700013`. An Agent Kit policy and hook wrap every call. HCS entries carry `"via": "hedera-agent-kit"`.
+
+| Run | What happened | HCS seq |
+|---|---|---|
+| `pnpm trader -- --hak` | Bought news, checked, traded 1 WHBAR → 56.854548 SAUCE ([tx](https://hashscan.io/testnet/transaction/0.0.11700013@1796236802.465910507)) | 15–17 |
+| `pnpm trader -- --hak --poisoned --compromised` | Hijacked agent tried 5, 2, then 0.5 WHBAR into SCAM. All `BuyNotAllowed`, strike 3 → locked out ([1](https://hashscan.io/testnet/transaction/0.0.11700013@1796236883.982638282) · [2](https://hashscan.io/testnet/transaction/0.0.11700013@1796236891.892694331) · [3](https://hashscan.io/testnet/transaction/0.0.11700013@1796236903.028523676)) | 18–25 |
+| `pnpm hak:selftest` | `RequireReasonPolicy` blocks a one-word reason before any transaction is built | none |
+
+Owner re-grant after the run: [`0x2dd97a3e…`](https://hashscan.io/testnet/transaction/0x2dd97a3ed2dfef688057991db7ef10f6226657c3d551a7e557e0045284102325)
+
 ## Sepolia (11155111)
 
 Uniswap v4 PoolManager (official): [`0xE03A1074c86CFeDd5C142C4F04F1a1536e203543`](https://eth-sepolia.blockscout.com/address/0xE03A1074c86CFeDd5C142C4F04F1a1536e203543)
