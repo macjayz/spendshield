@@ -12,7 +12,8 @@
     "trader": "tsx --env-file=../.env src/trader.ts",
     "typecheck": "tsc --noEmit",
     "hak:mcp": "tsx --env-file=../.env src/hak/mcp-server.ts",
-    "hak:selftest": "tsx --env-file=../.env src/hak/selftest.ts"
+    "hak:selftest": "tsx --env-file=../.env src/hak/selftest.ts",
+    "fund": "tsx --env-file=../.env src/fund.ts"
   },
   "dependencies": {
     "@hashgraph/hedera-agent-kit": "4.2.0",
