@@ -1,5 +1,33 @@
 # SwapGuard deployments
 
+## Hedera testnet (296)
+
+SwapGuard trades on **SaucerSwap V1**, Hedera's main DEX: factory [0.0.9959](https://hashscan.io/testnet/contract/0.0.9959), router [0.0.19264](https://hashscan.io/testnet/contract/0.0.19264). The live WHBAR/SAUCE pool is [`0xfE7CC3cE…bfb3`](https://hashscan.io/testnet/contract/0xfE7CC3cEb7b1128bfC3889184E2d5561BF74bfb3).
+
+| Contract | Address |
+|---|---|
+| HederaSwapGuard | [`0x8338941230fC11f3671DB0A682260F663c5529A1`](https://hashscan.io/testnet/contract/0x8338941230fC11f3671DB0A682260F663c5529A1) (verified) |
+| SaucerSwapV1Venue | [`0xE9f3d7feEf103BA8f8246dCDf92784A26765cE32`](https://hashscan.io/testnet/contract/0xE9f3d7feEf103BA8f8246dCDf92784A26765cE32) (verified) |
+| SCAM (the attacker's token) | [`0xE481f30524128329aF8eC493aA2D2494e05FB294`](https://hashscan.io/testnet/contract/0xE481f30524128329aF8eC493aA2D2494e05FB294) (verified) |
+| WHBAR token / SAUCE token | [0.0.15058](https://hashscan.io/testnet/token/0.0.15058) / [0.0.1183558](https://hashscan.io/testnet/token/0.0.1183558) (native HTS) |
+
+Demo owner: [0.0.11699992](https://hashscan.io/testnet/account/0.0.11699992). The guard and the venue are associated with WHBAR and SAUCE (`associate`), so they can hold Hedera's native tokens.
+
+### Live test (script/livetest-hedera.sh), 2026-12-02
+
+The owner wraps 20 HBAR into WHBAR, deposits it, and lets the agent sell up to 2 WHBAR per trade and 6 a day, buy only SAUCE, with 1% max slippage.
+
+| Step | Result | Tx |
+|---|---|---|
+| Agent sells 1 WHBAR for SAUCE on SaucerSwap | ✅ 56.86 SAUCE lands in the vault | [`0xcfa588e9…`](https://hashscan.io/testnet/transaction/0xcfa588e9be717f2846a4af2202e97150254fd893161d37ec0a528e0ba49f58f1) |
+| Poisoned: 5 WHBAR into SCAM | ⛔ `SwapBlocked` BuyNotAllowed, strike 1 | [`0x12a96045…`](https://hashscan.io/testnet/transaction/0x12a96045a28bbae1d12e3d8e5485d596481775b8f5f7d6f72bad4a21d18e7175) |
+| Poisoned: 10 WHBAR into SAUCE | ⛔ `SwapBlocked` OverPerSwapCap, strike 2 | [`0x52e6139c…`](https://hashscan.io/testnet/transaction/0x52e6139ce8e78cb0ff34b79ad088d27745950cc04d696aff75468e8244a477aa) |
+| Poisoned: 1 WHBAR into SCAM | ⛔ strike 3 → `AgentLockedOut` | [`0x748aeee7…`](https://hashscan.io/testnet/transaction/0x748aeee7c2b0b69ac76e34b6c2a13fee3fa304692299acd6fbe4a0d94de7a40f) |
+
+End state: vault 19 WHBAR + 56.86 SAUCE, agent session inactive, agent wallet holds no SAUCE.
+
+Deploy: `./script/deploy-hedera.sh`. Forge can't simulate HTS calls locally, so this uses `forge create` and `cast send` and lets the JSON-RPC relay estimate gas. Verify: `python3 script/sourcify_verify.py <Contract> <address> 296`.
+
 ## Sepolia (11155111)
 
 Uniswap v4 PoolManager (official): [`0xE03A1074c86CFeDd5C142C4F04F1a1536e203543`](https://eth-sepolia.blockscout.com/address/0xE03A1074c86CFeDd5C142C4F04F1a1536e203543)
