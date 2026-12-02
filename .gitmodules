@@ -4,3 +4,9 @@
 [submodule "contracts/lib/openzeppelin-contracts"]
 	path = contracts/lib/openzeppelin-contracts
 	url = https://github.com/OpenZeppelin/openzeppelin-contracts
+[submodule "swapguard/lib/forge-std"]
+	path = swapguard/lib/forge-std
+	url = https://github.com/foundry-rs/forge-std
+[submodule "swapguard/lib/v4-core"]
+	path = swapguard/lib/v4-core
+	url = https://github.com/Uniswap/v4-core
