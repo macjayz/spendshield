@@ -21,7 +21,7 @@ remappings = [
 runs = 512
 
 [rpc_endpoints]
-sepolia = "https://ethereum-sepolia-rpc.publicnode.com"
+sepolia = "https://sepolia.gateway.tenderly.co"
 hedera = "https://testnet.hashio.io/api"
 
 [fmt]
