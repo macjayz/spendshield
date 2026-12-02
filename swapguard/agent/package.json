@@ -1,0 +1,25 @@
+{
+  "name": "swapguard-agent",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "hcs:create": "tsx --env-file=../.env src/hcs-create.ts",
+    "grant": "tsx --env-file=../.env src/grant.ts",
+    "news": "tsx --env-file=../.env src/news-server.ts",
+    "mcp": "tsx --env-file=../.env src/mcp-server.ts",
+    "trader": "tsx --env-file=../.env src/trader.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hashgraph/sdk": "2.80.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "viem": "2.57.12"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}
