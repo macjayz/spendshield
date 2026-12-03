@@ -6,6 +6,14 @@ SpendShield is a tUSD8 vault on **QDay Aevum testnet** (chain `44005`) that lets
 
 Built for the Aevum Builder Challenge #1.
 
+> ### New at ETHGlobal Agentic Markets (Dec 2026): SwapGuard
+> SpendShield limits what an agent may **pay**. During ETHGlobal we added **SwapGuard**, which limits what an agent may **trade**: allowed tokens, caps per swap and per day, slippage against the pool, and a lockout after three blocked tries. Everything new is in [`swapguard/`](swapguard/README.md). The SpendShield code above is unchanged.
+>
+> - **Uniswap v4 on Sepolia:** [`UniswapV4Venue.sol`](swapguard/src/venues/UniswapV4Venue.sol) swaps through the official PoolManager (`unlock` → `swap` → `settle` → `take`, [lines 93–117](swapguard/src/venues/UniswapV4Venue.sol#L93-L117)), called from [`SwapGuard._trade`](swapguard/src/SwapGuard.sol#L453-L473). Every v4 line is listed in the [SwapGuard README](swapguard/README.md#uniswap-v4-integration-exact-contracts-and-lines). Feedback: [FEEDBACK.md](FEEDBACK.md).
+> - **AI trader on Hedera:** Claude trades on SaucerSwap through SwapGuard, pays for news over x402, logs every decision to HCS, and ships as a Hedera Agent Kit plugin ([`swapguard/agent`](swapguard/agent)).
+> - **ENSv2 agent names:** `trader.jayces.eth` and `news.jayces.eth` on Sepolia ([`swapguard/agent/src/ens`](swapguard/agent/src/ens/README.md)).
+> - **Live demo:** https://swapguard-live.vercel.app · **Deployments:** [swapguard/DEPLOYMENTS.md](swapguard/DEPLOYMENTS.md)
+
 **▶ Try the attack yourself, no wallet needed: https://spendshield-psi.vercel.app** → press **Run the attack live**. In about 40 seconds an agent buys the news, a poisoned headline tells it to pay an attacker, it obeys, SpendShield blocks every try on Aevum, and on the third try the contract **locks the agent out by itself**. Every step links to its real transaction.
 
 ### In numbers
