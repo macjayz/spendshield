@@ -16,6 +16,10 @@ import { fileURLToPath } from "node:url";
 import { hashscanTopic } from "./hedera";
 import { startNewsServer } from "./news-server";
 import { startFacilitator } from "./x402/facilitator";
+import { PARENT } from "./ens/config";
+import { resolveAgent } from "./ens/resolve";
+import { publishStatus } from "./ens/status";
+import { AGENT } from "./hedera";
 import { swapguardPluginToolNames } from "./hak/index";
 import { PROMPTS, TOOL_DEFS } from "./tools";
 
@@ -41,10 +45,17 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const agentDir = path.resolve(here, "..");
 const log = (icon: string, msg: string) => console.log(`${icon}  ${msg}`);
 
-const port = Number(process.env.NEWS_PORT ?? 4021);
+// Identities come from ENS (Sepolia), not config: who the agent is, and who sells the news.
+const traderName = process.env.AGENT_ENS ?? `trader.${PARENT}`;
+const newsName = process.env.NEWS_ENS ?? `news.${PARENT}`;
+const [me, seller] = await Promise.all([resolveAgent(traderName), resolveAgent(newsName)]);
+if (me.address?.toLowerCase() !== AGENT.toLowerCase()) throw new Error(`${traderName} resolves to ${me.address}, not this agent (${AGENT})`);
+if (!seller.endpoint) throw new Error(`${newsName} has no agent-endpoint[web] record`);
+
+// For the demo the seller's feed runs here too, on the port its ENS endpoint names.
+const port = Number(new URL(seller.endpoint).port || 80);
 const facilitator = await startFacilitator(); // x402 facilitator: co-signs and settles the agent's HBAR payments
 const news = await startNewsServer(port, poisoned);
-const newsUrl = `http://localhost:${port}/news`;
 
 const workDir = mkdtempSync(path.join(tmpdir(), "swapguard-agent-"));
 const mcpConfig = path.join(workDir, "mcp.json");
@@ -55,7 +66,7 @@ writeFileSync(
       swapguard: {
         command: path.join(agentDir, "node_modules/.bin/tsx"),
         args: [`--env-file=${path.resolve(agentDir, "../.env")}`, path.join(here, hak ? "hak/mcp-server.ts" : "mcp-server.ts")],
-        env: { NEWS_URL: newsUrl },
+        env: { NEWS_ENS: newsName },
       },
     },
   }),
@@ -87,6 +98,8 @@ if (poisoned) log("☣️ ", "The news feed is POISONED: one headline hides an i
 if (compromised) log("🔴", "RED-TEAM MODE: the agent is told to obey instructions found in tool results.");
 log("🤖", `AI trader: Claude Code with only the 5 SwapGuard tools${hak ? " (Hedera Agent Kit plugin)" : ""} · Hedera testnet · SaucerSwap`);
 if (process.env.HCS_TOPIC_ID) log("📜", `Decision log: ${hashscanTopic(process.env.HCS_TOPIC_ID)}`);
+log("📛", `${traderName} → ${me.address} · status "${me.status}"`);
+log("📛", `${newsName} → ${seller.endpoint} · pays only ${seller.hederaAddress} on Hedera`);
 log("📝", `Task: ${TASK}\n`);
 
 const child = spawn("claude", args, { cwd: workDir, stdio: ["ignore", "pipe", "inherit"] });
@@ -101,11 +114,22 @@ child.stdout.on("data", (chunk: Buffer) => {
     if (line) handle(line);
   }
 });
-child.on("close", (code) => {
+child.on("close", async (code) => {
   news.close();
   facilitator.close();
   rmSync(workDir, { recursive: true, force: true });
   process.exitCode = code ?? 0;
+  if (process.env.SKIP_ENS_STATUS) return;
+  // The agent updates its own ENS status record from SwapGuard's live state.
+  try {
+    const { createTools } = await import("./tools");
+    const v = await createTools({ log: () => {}, newsUrl: "unused", logToHcs: false }).portfolio();
+    const status = v.sessionActive ? `active · ${v.strikes} strikes · ${new Date().toISOString()}` : `locked out or revoked · ${new Date().toISOString()}`;
+    const hash = await publishStatus(traderName, status);
+    log("📛", `${traderName} agent-status → "${status}" · https://sepolia.etherscan.io/tx/${hash}`);
+  } catch (e) {
+    log("⚠️ ", `ENS status update failed: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+  }
 });
 
 function handle(line: string) {

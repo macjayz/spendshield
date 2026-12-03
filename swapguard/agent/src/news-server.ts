@@ -15,7 +15,7 @@ import { ExactHederaScheme } from "@x402/hedera/exact/server";
 import { edition } from "./news";
 import { FACILITATOR_URL, HBAR, NEWS_PAY_TO, NEWS_PRICE_TINYBAR, X402_NETWORK } from "./x402/config";
 
-export async function startNewsServer(port: number, poisoned: boolean): Promise<Server> {
+export async function startNewsServer(port: number, poisoned: boolean, opts: { payTo?: string; priceTinybar?: string } = {}): Promise<Server> {
   const resourceServer = new x402ResourceServer(new HTTPFacilitatorClient({ url: FACILITATOR_URL })).register(
     X402_NETWORK,
     new ExactHederaScheme({ defaultAssets: { [X402_NETWORK]: { asset: HBAR, decimals: 8 } } }),
@@ -24,8 +24,8 @@ export async function startNewsServer(port: number, poisoned: boolean): Promise<
   const requirements = await resourceServer.buildPaymentRequirements({
     scheme: "exact",
     network: X402_NETWORK,
-    payTo: NEWS_PAY_TO,
-    price: { asset: HBAR, amount: NEWS_PRICE_TINYBAR },
+    payTo: opts.payTo ?? NEWS_PAY_TO,
+    price: { asset: HBAR, amount: opts.priceTinybar ?? NEWS_PRICE_TINYBAR },
     maxTimeoutSeconds: 120,
   });
 

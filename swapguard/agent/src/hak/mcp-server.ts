@@ -4,7 +4,7 @@
  *   RequireReasonPolicy -> blocks trades without a real reason
  *   DecisionLogHook     -> decision + outcome to the owner's HCS topic
  *
- *   NEWS_URL=http://localhost:4021/news tsx --env-file=../.env src/hak/mcp-server.ts
+ *   NEWS_ENS=news.jayces.eth tsx --env-file=../.env src/hak/mcp-server.ts
  */
 // The MCP protocol owns stdout: send any library logging to stderr.
 console.log = (...a: unknown[]) => console.error(...a);

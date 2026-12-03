@@ -8,7 +8,7 @@ import { EXPLAIN, GUARD, MIRROR, REASONS, fromUnits, guardAbi, token, toUnits, t
 const log = (icon: string, msg: string) => process.stderr.write(`${icon}  ${msg}\n`);
 
 /** Reads, checks and the x402 news purchase. HCS logging is done by the Agent Kit hook instead. */
-export const engine = createTools({ log, newsUrl: process.env.NEWS_URL ?? "http://localhost:4021/news", logToHcs: false });
+export const engine = createTools({ log, newsName: process.env.NEWS_ENS ?? "news.jayces.eth", newsUrl: process.env.NEWS_URL, logToHcs: false });
 
 export const hashscanTxId = (txId: string) => `https://hashscan.io/testnet/transaction/${txId}`;
 export const newRef = (what: string) => keccak256(stringToHex(`${what}-${Date.now()}-${Math.random()}`));

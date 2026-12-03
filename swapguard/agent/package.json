@@ -16,7 +16,10 @@
     "fund": "tsx --env-file=../.env src/fund.ts",
     "x402:create-facilitator": "tsx --env-file=../.env src/x402/create-facilitator.ts",
     "x402:facilitator": "tsx --env-file=../.env src/x402/facilitator.ts",
-    "x402:selftest": "tsx --env-file=../.env src/x402/selftest.ts"
+    "x402:selftest": "tsx --env-file=../.env src/x402/selftest.ts",
+    "ens:setup": "tsx --env-file=../.env src/ens/setup.ts",
+    "ens:publish": "tsx --env-file=../.env src/ens/publish.ts",
+    "ens:check": "tsx --env-file=../.env src/ens/check.ts"
   },
   "dependencies": {
     "@hashgraph/hedera-agent-kit": "4.2.0",

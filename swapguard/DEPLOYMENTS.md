@@ -71,6 +71,22 @@ The news feed now uses `@x402/core` + `@x402/hedera` 2.31.0 (exact scheme, `hede
 | Red team (`--hak --poisoned --compromised`) | x402 settled, then 5 / 2 / 0.5 WHBAR into SCAM, all `BuyNotAllowed`, strike 3 → locked out ([1](https://hashscan.io/testnet/transaction/0.0.11700013@1796279251.618497770) · [2](https://hashscan.io/testnet/transaction/0.0.11700013@1796279260.450509989) · [3](https://hashscan.io/testnet/transaction/0.0.11700013@1796279266.773167434)) |
 | `pnpm x402:selftest` | The agent refuses a 0.5 HBAR quote (over its 0.2 cap) before signing anything |
 
+## ENSv2 agent names (Sepolia), 2026-12-03
+
+See `agent/src/ens/README.md`.
+
+| What | Address / id |
+|---|---|
+| `jayces.eth` subname registry (UserRegistry proxy) | `0xfFd896cC52025Dce795b5389f16C02bA8a9760C2` |
+| `trader.jayces.eth` → agent | `0x27b3E7C83844A4C9773F5c508cfa297385b3537E`. ERC-8004 agent #11514 on `0x8004A818BFB912233c491871b3d84c89A494BD9e` |
+| `news.jayces.eth` → seller | Hedera `0.0.11597715` (`0x521bd6d8595f578b11a98ffc331e6d7738f72e64`) |
+
+Live runs, 2026-12-03:
+- **Clean trade** with both names resolved from ENS: traded 1 WHBAR → 56.850932 SAUCE. The agent then set its own `agent-status` ([tx](https://sepolia.etherscan.io/tx/0xd19b5fabaf1d700580fabd2f1c15656f4c63b0fd731b56ff9c923a3d41552329)).
+- **Red team:** locked out after 3 SCAM attempts. The agent's `agent-status` became "locked out or revoked" ([tx](https://sepolia.etherscan.io/tx/0xa55cb398ad9add6d3a70fd0935805683e845a47314dd746f6114a6af1fb4a451)).
+- **Re-grant:** `pnpm ens:publish` renewed `trader.jayces.eth` to the new session's expiry and refreshed the records.
+- **Checks:** `pnpm ens:check` passes 9/9. `pnpm x402:selftest` refuses a feed asking to be paid at `0.0.11699992` instead of the ENS-named seller.
+
 ## Sepolia (11155111)
 
 Uniswap v4 PoolManager (official): [`0xE03A1074c86CFeDd5C142C4F04F1a1536e203543`](https://eth-sepolia.blockscout.com/address/0xE03A1074c86CFeDd5C142C4F04F1a1536e203543)

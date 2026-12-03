@@ -25,6 +25,7 @@ import {
   token,
   walletFor,
 } from "./hedera";
+import { resolveAgent } from "./ens/resolve";
 import { AGENT_MAX_PER_PAYMENT_TINYBAR, HBAR, X402_NETWORK, tinybarToHbar } from "./x402/config";
 
 export type ToolInput = Record<string, unknown>;
@@ -97,7 +98,12 @@ export const TOOL_DEFS = [
   },
 ] as const;
 
-export function createTools(opts: { log: Log; newsUrl: string; logToHcs?: boolean }) {
+/**
+ * newsName: the seller's ENS name (e.g. news.jayces.eth). The agent finds the feed through its
+ * agent-endpoint[web] record and pays ONLY the Hedera account that name resolves to, in a currency its ENSIP-31
+ * payment-preference accepts. newsUrl overrides the endpoint (tests); without newsName nothing is checked.
+ */
+export function createTools(opts: { log: Log; newsUrl?: string; newsName?: string; logToHcs?: boolean }) {
   const { log } = opts;
 
   async function hcs(entry: Record<string, unknown>) {
@@ -127,21 +133,53 @@ export function createTools(opts: { log: Log; newsUrl: string; logToHcs?: boolea
     return payer;
   }
 
+  let payeeCache: { url: string; payTo?: string; name?: string } | undefined;
+  async function payee() {
+    if (payeeCache) return payeeCache;
+    if (!opts.newsName) {
+      if (!opts.newsUrl) throw new Error("No news feed configured (set NEWS_ENS or NEWS_URL)");
+      return (payeeCache = { url: opts.newsUrl });
+    }
+    const p = await resolveAgent(opts.newsName);
+    if (!p.endpoint) throw new Error(`${opts.newsName} has no agent-endpoint[web] record`);
+    if (!p.hederaAddress) throw new Error(`${opts.newsName} has no Hedera address record`);
+    if (!p.acceptsHbarOnHedera) throw new Error(`${opts.newsName}'s payment-preference doesn't accept HBAR on Hedera`);
+    return (payeeCache = { url: opts.newsUrl ?? p.endpoint, payTo: await accountIdOf(p.hederaAddress), name: opts.newsName });
+  }
+
   async function buyNews() {
-    const first = await fetch(opts.newsUrl);
+    const seller = await payee();
+    const first = await fetch(seller.url);
     if (first.status !== 402) return { status: first.status, body: await first.json() };
     const http = await x402Payer();
     const paymentRequired = http.getPaymentRequiredResponse((n) => first.headers.get(n), await first.json());
     const price = paymentRequired.accepts[0]?.amount;
+    // Anti-phishing: pay only the account the seller's ENS name resolves to.
+    const strangers = seller.payTo ? paymentRequired.accepts.filter((a) => a.payTo !== seller.payTo) : [];
+    if (strangers.length) {
+      return {
+        status: 402,
+        refused: true,
+        error: `Refused to pay: the feed asked for payment to ${strangers.map((a) => a.payTo).join(", ")}, but ${seller.name} resolves to ${seller.payTo}.`,
+      };
+    }
     const paymentPayload = await http.createPaymentPayload(paymentRequired); // throws if over the spend cap
-    const paid = await fetch(opts.newsUrl, { headers: http.encodePaymentSignatureHeader(paymentPayload) });
+    const paid = await fetch(seller.url, { headers: http.encodePaymentSignatureHeader(paymentPayload) });
     const body = (await paid.json()) as Record<string, unknown>;
     if (!paid.ok) return { status: paid.status, ...body };
     const settled = http.getPaymentSettleResponse((n) => paid.headers.get(n));
     const tx = hashscanTx(settled.transaction);
     log("🧾", `Paid ${tinybarToHbar(price ?? 0)} for news over x402: ${tx}`);
     await hcs({ type: "data_purchase", what: "market news", paid: tinybarToHbar(price ?? 0), tx: settled.transaction });
-    return { status: paid.status, paidWith: tinybarToHbar(price ?? 0), payment: tx, protocol: "x402 v2 (exact, hedera:testnet)", ...body };
+    return {
+      status: paid.status,
+      seller: seller.name ?? seller.url,
+      paidTo: seller.payTo ?? paymentRequired.accepts[0]?.payTo,
+      paidWith: tinybarToHbar(price ?? 0),
+      payment: tx,
+      protocol: "x402 v2 (exact, hedera:testnet)",
+      ...body,
+    };
   }
 
   async function portfolio() {
