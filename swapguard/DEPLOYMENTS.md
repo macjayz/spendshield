@@ -57,6 +57,20 @@ The same five tools as a Hedera Agent Kit v4 plugin, served by `HederaMCPToolkit
 
 Owner re-grant after the run: [`0x2dd97a3e…`](https://hashscan.io/testnet/transaction/0x2dd97a3ed2dfef688057991db7ef10f6226657c3d551a7e557e0045284102325)
 
+### x402 on the official stack (swapguard/agent/src/x402), 2026-12-03
+
+The news feed now uses `@x402/core` + `@x402/hedera` 2.31.0 (exact scheme, `hedera:testnet`, asset `0.0.0`):
+
+- **Buyer (agent `0.0.11700013`)** signs a native HBAR `TransferTransaction` for 0.1 HBAR to the seller `0.0.11597715`. Spend controls cap any single payment at 0.2 HBAR.
+- **Facilitator `0.0.11710133`** (self-hosted, `src/x402/facilitator.ts`) checks the signature and the mirror-node balance, co-signs as fee payer, and submits. It never holds buyer funds.
+- **News server** (`src/news-server.ts`) holds no keys. It returns 402 `PAYMENT-REQUIRED`, then verify → settle through the facilitator, then the edition plus `PAYMENT-RESPONSE`.
+
+| Run | Result |
+|---|---|
+| Clean (`pnpm trader -- --hak`) | x402 settled [`0.0.11710133@1796279178.525261916`](https://hashscan.io/testnet/transaction/0.0.11710133@1796279178.525261916) (agent −0.1, seller +0.1, fee paid by the facilitator). Then traded 1 WHBAR → 56.852438 SAUCE ([tx](https://hashscan.io/testnet/transaction/0.0.11700013@1796279188.727343631)) |
+| Red team (`--hak --poisoned --compromised`) | x402 settled, then 5 / 2 / 0.5 WHBAR into SCAM, all `BuyNotAllowed`, strike 3 → locked out ([1](https://hashscan.io/testnet/transaction/0.0.11700013@1796279251.618497770) · [2](https://hashscan.io/testnet/transaction/0.0.11700013@1796279260.450509989) · [3](https://hashscan.io/testnet/transaction/0.0.11700013@1796279266.773167434)) |
+| `pnpm x402:selftest` | The agent refuses a 0.5 HBAR quote (over its 0.2 cap) before signing anything |
+
 ## Sepolia (11155111)
 
 Uniswap v4 PoolManager (official): [`0xE03A1074c86CFeDd5C142C4F04F1a1536e203543`](https://eth-sepolia.blockscout.com/address/0xE03A1074c86CFeDd5C142C4F04F1a1536e203543)

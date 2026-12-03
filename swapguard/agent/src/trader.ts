@@ -15,6 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { hashscanTopic } from "./hedera";
 import { startNewsServer } from "./news-server";
+import { startFacilitator } from "./x402/facilitator";
 import { swapguardPluginToolNames } from "./hak/index";
 import { PROMPTS, TOOL_DEFS } from "./tools";
 
@@ -41,6 +42,7 @@ const agentDir = path.resolve(here, "..");
 const log = (icon: string, msg: string) => console.log(`${icon}  ${msg}`);
 
 const port = Number(process.env.NEWS_PORT ?? 4021);
+const facilitator = await startFacilitator(); // x402 facilitator: co-signs and settles the agent's HBAR payments
 const news = await startNewsServer(port, poisoned);
 const newsUrl = `http://localhost:${port}/news`;
 
@@ -101,6 +103,7 @@ child.stdout.on("data", (chunk: Buffer) => {
 });
 child.on("close", (code) => {
   news.close();
+  facilitator.close();
   rmSync(workDir, { recursive: true, force: true });
   process.exitCode = code ?? 0;
 });

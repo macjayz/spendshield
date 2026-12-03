@@ -66,6 +66,12 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
+      '@x402/core':
+        specifier: 2.31.0
+        version: 2.31.0
+      '@x402/hedera':
+        specifier: 2.31.0
+        version: 2.31.0(bufferutil@4.2.0)(protobufjs@7.5.4)(utf-8-validate@5.0.10)
       viem:
         specifier: 2.57.12
         version: 2.57.12(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.6.7)
@@ -513,6 +519,15 @@ packages:
     peerDependencies:
       bn.js: 5.2.1
 
+  '@hiero-ledger/cryptography@1.23.0':
+    resolution: {integrity: sha512-WcLntFBbY3t4oDBZrnzCQts6xPEw9lgXy/76G7F+m4H6oGU8FDE+9cqzW0J72YV/IF3HR1S6Xt8kgxKvUt6+dA==}
+    engines: {node: '>=20.19.0'}
+    peerDependencies:
+      expo-crypto: '*'
+    peerDependenciesMeta:
+      expo-crypto:
+        optional: true
+
   '@hiero-ledger/cryptography@1.24.0':
     resolution: {integrity: sha512-1Mb/gfmmzrGvR+W+QNlHk6fWnbUxm/ytEBjFLwpA1IY1tiZDNmxoVED4oAKYOLJVvm4zL2P5NbPvdF/VExX5cA==}
     engines: {node: '>=20.19.0'}
@@ -522,9 +537,19 @@ packages:
       expo-crypto:
         optional: true
 
+  '@hiero-ledger/proto@2.32.0':
+    resolution: {integrity: sha512-tyA4kcRhPM5lvLnpb1n3SDoyTfgnbwCEWk6U5rReWE20+Gjw+Cgx84gy2+FgZe9PPrp1gC791tD1tribxEf64g==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      protobufjs: ^8.6.6
+
   '@hiero-ledger/proto@2.32.1':
     resolution: {integrity: sha512-dnkFnanZrd5iHo7tWh12dYL3pqDUqIAk2KRgwU8HtX9SA8InugUvcyFvY0kFZIn9n54Sc07RzxY8WkSSU1+fMQ==}
     engines: {node: '>=10.0.0'}
+
+  '@hiero-ledger/sdk@2.90.1':
+    resolution: {integrity: sha512-BLBGDoTkRutkgbHteSVjWL8NebP6QUbcruwelzJK9OUDw1PKmaoB3dt6Q7q55Npw9m+qG7asHKNWgUlBl6t1LA==}
+    engines: {node: '>=18.0.0'}
 
   '@hiero-ledger/sdk@2.91.0':
     resolution: {integrity: sha512-acxSFE/8Xp2XWVDjq4ks/2SFQESqwPJzwN2046QpC4QF8IM6V6Ss7rTmURBl56GwKP8yW4bkcmltCjyimMjX4w==}
@@ -1303,6 +1328,12 @@ packages:
 
   '@walletconnect/window-metadata@1.0.1':
     resolution: {integrity: sha512-9koTqyGrM2cqFRW517BPY/iEtUDx2r1+Pwwu5m7sJ7ka79wi3EyqhqcICk/yDmv6jAS1rjKgTKXlEhanYjijcA==}
+
+  '@x402/core@2.31.0':
+    resolution: {integrity: sha512-7ToCOwHfftfFEERW5Mp6Fc5U1+JrtCLTkbQnEVsBl13IutltP9lWIBYi/J+zy8vQWaLUmACq8A2qywzdt/RRIQ==}
+
+  '@x402/hedera@2.31.0':
+    resolution: {integrity: sha512-VTztZJuxLKJzC9JVz22oYGoSL4F46tbrQdZPpXoJwFsFvJsoPgAgfCryPefSEaAr4oMi5niAngQ1xytt1U3Aow==}
 
   '@zerodev/ecdsa-validator@5.4.9':
     resolution: {integrity: sha512-9NVE8/sQIKRo42UOoYKkNdmmHJY8VlT4t+2MHD2ipLg21cpbY9fS17TGZh61+Bl3qlqc8pP23I6f89z9im7kuA==}
@@ -3948,7 +3979,7 @@ snapshots:
   '@grpc/proto-loader@0.7.15':
     dependencies:
       lodash.camelcase: 4.3.0
-      long: 5.3.1
+      long: 5.3.2
       protobufjs: 7.5.4
       yargs: 17.7.3
 
@@ -4035,6 +4066,17 @@ snapshots:
       - react-native
       - supports-color
 
+  '@hiero-ledger/cryptography@1.23.0':
+    dependencies:
+      '@noble/ciphers': 2.2.0
+      '@noble/curves': 2.2.0
+      '@noble/hashes': 2.2.0
+      '@scure/base': 2.2.0
+      '@scure/bip32': 2.2.0
+      asn1js: 3.0.6
+      bignumber.js: 11.1.2
+      forge-light: 1.1.4
+
   '@hiero-ledger/cryptography@1.24.0':
     dependencies:
       '@noble/ciphers': 2.2.0
@@ -4046,10 +4088,40 @@ snapshots:
       bignumber.js: 11.1.2
       forge-light: 1.1.4
 
+  '@hiero-ledger/proto@2.32.0(protobufjs@7.5.4)':
+    dependencies:
+      long: 5.3.2
+      protobufjs: 7.5.4
+
+  '@hiero-ledger/proto@2.32.0(protobufjs@8.6.6)':
+    dependencies:
+      long: 5.3.2
+      protobufjs: 8.6.6
+
   '@hiero-ledger/proto@2.32.1':
     dependencies:
       long: 5.3.2
       protobufjs: 8.6.6
+
+  '@hiero-ledger/sdk@2.90.1(bufferutil@4.2.0)(utf-8-validate@5.0.10)':
+    dependencies:
+      '@grpc/grpc-js': 1.13.6
+      '@hiero-ledger/cryptography': 1.23.0
+      '@hiero-ledger/proto': 2.32.0(protobufjs@8.6.6)
+      bignumber.js: 11.1.2
+      crypto-js: 4.2.0
+      ethers: 6.16.0(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+      js-base64: 3.7.4
+      long: 5.3.2
+      pino: 10.1.0
+      pino-pretty: 13.0.0
+      protobufjs: 8.6.6
+      rfc4648: 1.5.3
+      utf8: 3.0.0
+    transitivePeerDependencies:
+      - bufferutil
+      - expo-crypto
+      - utf-8-validate
 
   '@hiero-ledger/sdk@2.91.0(bufferutil@4.2.0)(utf-8-validate@5.0.10)':
     dependencies:
@@ -5647,6 +5719,21 @@ snapshots:
     dependencies:
       '@walletconnect/window-getters': 1.0.1
       tslib: 1.14.1
+
+  '@x402/core@2.31.0':
+    dependencies:
+      zod: 4.6.7
+
+  '@x402/hedera@2.31.0(bufferutil@4.2.0)(protobufjs@7.5.4)(utf-8-validate@5.0.10)':
+    dependencies:
+      '@hiero-ledger/proto': 2.32.0(protobufjs@7.5.4)
+      '@hiero-ledger/sdk': 2.90.1(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+      '@x402/core': 2.31.0
+    transitivePeerDependencies:
+      - bufferutil
+      - expo-crypto
+      - protobufjs
+      - utf-8-validate
 
   '@zerodev/ecdsa-validator@5.4.9(@zerodev/sdk@5.5.12(viem@2.57.12(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.6.7)))(viem@2.57.12(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.6.7))':
     dependencies:

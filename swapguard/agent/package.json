@@ -13,7 +13,10 @@
     "typecheck": "tsc --noEmit",
     "hak:mcp": "tsx --env-file=../.env src/hak/mcp-server.ts",
     "hak:selftest": "tsx --env-file=../.env src/hak/selftest.ts",
-    "fund": "tsx --env-file=../.env src/fund.ts"
+    "fund": "tsx --env-file=../.env src/fund.ts",
+    "x402:create-facilitator": "tsx --env-file=../.env src/x402/create-facilitator.ts",
+    "x402:facilitator": "tsx --env-file=../.env src/x402/facilitator.ts",
+    "x402:selftest": "tsx --env-file=../.env src/x402/selftest.ts"
   },
   "dependencies": {
     "@hashgraph/hedera-agent-kit": "4.2.0",
@@ -21,6 +24,8 @@
     "@hashgraph/sdk": "2.80.0",
     "@hiero-ledger/sdk": "2.91.0",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@x402/core": "2.31.0",
+    "@x402/hedera": "2.31.0",
     "viem": "2.57.12",
     "zod": "4.6.7"
   },

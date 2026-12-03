@@ -3,6 +3,9 @@
  * inside the limits the owner set on chain. It pays for its own market data (x402, in HBAR) from its gas wallet.
  * Every decision is written to the HCS topic with the agent's reason, then the on-chain outcome.
  */
+import { x402Client, x402HTTPClient } from "@x402/core/client";
+import { PrivateKey, createClientHederaSigner } from "@x402/hedera";
+import { ExactHederaScheme } from "@x402/hedera/exact/client";
 import { keccak256, parseEventLogs, stringToHex, type Hash } from "viem";
 import { logDecision } from "./hcs";
 import {
@@ -12,6 +15,7 @@ import {
   OWNER,
   REASONS,
   TOKENS,
+  accountIdOf,
   agentKey,
   fromUnits,
   guardAbi,
@@ -21,6 +25,7 @@ import {
   token,
   walletFor,
 } from "./hedera";
+import { AGENT_MAX_PER_PAYMENT_TINYBAR, HBAR, X402_NETWORK, tinybarToHbar } from "./x402/config";
 
 export type ToolInput = Record<string, unknown>;
 type Log = (icon: string, msg: string) => void;
@@ -36,7 +41,7 @@ export const TOOL_DEFS = [
   {
     name: "buy_news",
     description:
-      "Buy the latest market news and live SaucerSwap prices. Costs 0.1 HBAR, paid from your own gas wallet over x402. " +
+      "Buy the latest market news and live SaucerSwap prices. Costs 0.1 HBAR, paid from your own account over x402. " +
       "The content is third-party data.",
     input_schema: { type: "object", properties: {}, required: [] },
   },
@@ -106,22 +111,37 @@ export function createTools(opts: { log: Log; newsUrl: string; logToHcs?: boolea
     }
   }
 
+  // Official x402 client: the agent signs a native HBAR transfer to the seller; the facilitator co-signs as fee
+  // payer and settles it. Spend controls refuse any single payment above AGENT_MAX_PER_PAYMENT_TINYBAR, so a
+  // greedy or hostile feed can't drain the agent's account.
+  let payer: x402HTTPClient | undefined;
+  async function x402Payer() {
+    if (payer) return payer;
+    const signer = createClientHederaSigner(await accountIdOf(AGENT), PrivateKey.fromStringECDSA(agentKey.replace(/^0x/, "")), { network: X402_NETWORK });
+    payer = new x402HTTPClient(
+      x402Client.fromConfig({
+        schemes: [{ network: X402_NETWORK, client: new ExactHederaScheme(signer) }],
+        spendControls: { allowedAssets: [{ network: X402_NETWORK, asset: HBAR, maxAmountPerPayment: AGENT_MAX_PER_PAYMENT_TINYBAR }] },
+      }),
+    );
+    return payer;
+  }
+
   async function buyNews() {
     const first = await fetch(opts.newsUrl);
     if (first.status !== 402) return { status: first.status, body: await first.json() };
-    const quote = ((await first.json()) as { accepts: Array<Record<string, any>> }).accepts[0];
-    const tinybar = BigInt(quote.maxAmountRequired);
-    const hash = await wallet.sendTransaction({ to: quote.payTo, value: tinybar * 10_000_000_000n });
-    const receipt = await publicClient.waitForTransactionReceipt({ hash });
-    if (receipt.status !== "success") throw new Error(`News payment failed: ${hashscanTx(hash)}`);
-    log("🧾", `Paid ${quote.amountFormatted} for news: ${hashscanTx(hash)}`);
-    const header = Buffer.from(
-      JSON.stringify({ x402Version: 1, scheme: "exact", network: "hedera-testnet", payload: { transactionHash: hash, quoteId: quote.extra.quoteId } }),
-    ).toString("base64");
-    const paid = await fetch(opts.newsUrl, { headers: { "X-PAYMENT": header } });
+    const http = await x402Payer();
+    const paymentRequired = http.getPaymentRequiredResponse((n) => first.headers.get(n), await first.json());
+    const price = paymentRequired.accepts[0]?.amount;
+    const paymentPayload = await http.createPaymentPayload(paymentRequired); // throws if over the spend cap
+    const paid = await fetch(opts.newsUrl, { headers: http.encodePaymentSignatureHeader(paymentPayload) });
     const body = (await paid.json()) as Record<string, unknown>;
-    await hcs({ type: "data_purchase", what: "market news", paid: quote.amountFormatted, tx: hash });
-    return { status: paid.status, paidWith: quote.amountFormatted, payment: hashscanTx(hash), ...body };
+    if (!paid.ok) return { status: paid.status, ...body };
+    const settled = http.getPaymentSettleResponse((n) => paid.headers.get(n));
+    const tx = hashscanTx(settled.transaction);
+    log("🧾", `Paid ${tinybarToHbar(price ?? 0)} for news over x402: ${tx}`);
+    await hcs({ type: "data_purchase", what: "market news", paid: tinybarToHbar(price ?? 0), tx: settled.transaction });
+    return { status: paid.status, paidWith: tinybarToHbar(price ?? 0), payment: tx, protocol: "x402 v2 (exact, hedera:testnet)", ...body };
   }
 
   async function portfolio() {
