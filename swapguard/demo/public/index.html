@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwapGuard live: an AI trader with an ENS name and limits it cannot break</title>
+<meta name="description" content="A live view of an AI trading agent on Hedera. Its identity, policy and status live in ENSv2 records on Sepolia; its limits are enforced by the SwapGuard contract; every decision is logged on HCS.">
+<meta property="og:title" content="SwapGuard live">
+<meta property="og:description" content="An AI trader found by its ENS name. Limits on chain, decisions on HCS, data bought over x402.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://swapguard-live.vercel.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
+<style>
+:root{
+  --bg:#000000; --surface:#181818; --surface-2:#1F1F1F; --surface-3:#272727; --line:#313131;
+  --text:#FFFFFF; --muted:#9B9B9B; --ok:#4ADE80; --bad:#F87171; --warn:#FBBF24;
+  --ease:cubic-bezier(0.22,1,0.36,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);color-scheme:dark}
+body{background:var(--bg);color:var(--text);font-family:Geist,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit}
+.mono{font-family:"Geist Mono",ui-monospace,monospace}
+a.mono,a.plain,a.caption-3{text-decoration:none;border-radius:4px;transition:opacity .3s var(--ease)}
+a.mono:hover,a.caption-3:hover{opacity:.7}
+a.plain:hover{opacity:.8}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.muted{color:var(--muted)}
+h1,h2,h3,p{text-wrap:pretty}
+h1,h2{text-wrap:balance}
+
+/* text styles */
+.heading-1{font-size:60px;line-height:60px;font-weight:600;letter-spacing:-.02em}
+.heading-3{font-size:36px;line-height:40px;font-weight:600;letter-spacing:-.01em}
+.heading-4{font-size:30px;line-height:36px;font-weight:600}
+.heading-6{font-size:20px;line-height:28px;font-weight:600}
+.title-2{font-size:18px;line-height:28px;font-weight:500}
+.title-3{font-size:16px;line-height:24px;font-weight:500}
+.title-4{font-size:14px;line-height:20px;font-weight:500}
+.body-3{font-size:16px;line-height:24px;font-weight:400}
+.body-5{font-size:14px;line-height:20px;font-weight:500}
+.body-6{font-size:14px;line-height:20px;font-weight:400}
+.button-sm{font-size:14px;line-height:20px;font-weight:600}
+.button-md{font-size:16px;line-height:24px;font-weight:600}
+.caption-1{font-size:14px;line-height:20px;font-weight:500}
+.caption-2{font-size:14px;line-height:20px;font-weight:400}
+.caption-3{font-size:12px;line-height:16px;font-weight:600}
+.caption-4{font-size:12px;line-height:16px;font-weight:500}
+.caption-5{font-size:12px;line-height:16px;font-weight:400}
+
+.skip{position:absolute;left:16px;top:-48px;background:var(--text);color:var(--bg);padding:8px 12px;border-radius:8px;z-index:50}
+.skip:focus{top:16px}
+
+/* nav */
+nav{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:24px;padding:8px 8px 8px 16px;
+  background:rgba(24,24,24,.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:16px;white-space:nowrap}
+nav .brand{display:flex;align-items:center;gap:8px;text-decoration:none}
+nav .brand i{font-size:20px}
+nav .links{display:flex;gap:16px}
+nav .links a{text-decoration:none;color:var(--muted);transition:color .3s var(--ease)}
+nav .links a:hover,nav .links a[aria-current]{color:var(--text)}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;background:var(--text);color:var(--bg);text-decoration:none;border:0;cursor:pointer;
+  transition:transform .3s var(--ease),opacity .3s var(--ease)}
+.btn:hover{opacity:.88;transform:translateY(-1px)}
+.btn:active{transform:scale(.98)}
+.btn.ghost{background:var(--surface-2);color:var(--text);border:1px solid var(--line)}
+
+main{max-width:1080px;margin:0 auto;padding:0 24px}
+section{padding:96px 0 0}
+.eyebrow{display:flex;align-items:center;gap:8px;color:var(--muted);margin-bottom:16px}
+
+/* hero */
+.hero{padding-top:160px;display:flex;flex-direction:column;align-items:flex-start;gap:24px}
+.hero h1{max-width:680px;background:linear-gradient(90deg,#FFFFFF,#9B9B9B);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero .sub{max-width:680px;color:var(--muted)}
+.hero .actions{display:flex;gap:12px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border-radius:9999px;background:var(--surface);border:1px solid var(--line);font-size:14px;line-height:20px;font-weight:500}
+.pill .dot{width:8px;height:8px;border-radius:9999px;background:var(--muted)}
+.pill-ok .dot{background:var(--ok);box-shadow:0 0 0 4px rgba(74,222,128,.16)}
+.pill-bad .dot{background:var(--bad);box-shadow:0 0 0 4px rgba(248,113,113,.16)}
+.pill-muted .dot{animation:pulse 1.4s var(--ease) infinite}
+@keyframes pulse{50%{opacity:.3}}
+.who{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--muted)}
+.who .mono{color:var(--text)}
+
+/* cards */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:24px;min-width:0}
+.card-head{display:flex;gap:12px;align-items:center}
+.card-head h3{word-break:break-all}
+.icon-chip{width:40px;height:40px;flex:none;border-radius:8px;background:var(--surface-3);display:grid;place-items:center;font-size:20px}
+dl{display:flex;flex-direction:column;gap:12px}
+.kv{display:grid;grid-template-columns:136px 1fr;gap:12px;align-items:baseline}
+.kv dt{color:var(--muted)}
+.kv dd{min-width:0;overflow-wrap:anywhere;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tag{font-size:12px;line-height:16px;font-weight:500;color:var(--muted);background:var(--surface-3);border-radius:4px;padding:2px 8px}
+.checks{list-style:none;display:flex;flex-direction:column;gap:12px;padding-top:24px;border-top:1px solid var(--line)}
+.checks li{display:flex;gap:12px;align-items:flex-start}
+.checks li>i{font-size:20px;flex:none}
+.checks li.ok>i{color:var(--ok)} .checks li.bad>i{color:var(--bad)}
+.checks .caption-2{overflow-wrap:anywhere}
+.note{display:flex;gap:12px;padding:16px;background:var(--surface-2);border-radius:8px}
+.note i{font-size:20px;color:var(--ok);flex:none}
+details summary{cursor:pointer;color:var(--muted);list-style:none;display:flex;align-items:center;gap:8px;border-radius:4px}
+details summary::before{content:"+";font-family:"Geist Mono",monospace}
+details[open] summary::before{content:"−"}
+details pre{margin-top:12px;padding:16px;background:var(--bg);border-radius:8px;font-size:12px;line-height:16px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}
+
+/* tagline */
+.tagline-wrap{padding:96px 0}
+#tagline{max-width:680px;font-size:48px;line-height:48px;font-weight:600;letter-spacing:-.02em}
+#tagline .line{display:block}
+#tagline .w{color:rgba(255,255,255,.28);transition:color .6s var(--ease)}
+#tagline .w.on{color:var(--text)}
+
+/* vault */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:24px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.stat{background:var(--surface-2);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:4px}
+.tokens{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.token{border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.token.blocked{border-style:dashed}
+.token-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.bar{height:4px;border-radius:9999px;background:var(--surface-3);overflow:hidden}
+.bar span{display:block;height:100%;background:var(--ok);transform-origin:left;transition:transform .8s var(--ease)}
+.foot{padding-top:8px}
+
+/* log */
+#log{display:flex;flex-direction:column;gap:8px}
+.entry{display:grid;grid-template-columns:24px 1fr auto;gap:12px;align-items:flex-start;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.entry>i{font-size:20px;line-height:20px;color:var(--muted)}
+.entry.ok>i{color:var(--ok)} .entry.bad>i{color:var(--bad)}
+.entry-body{min-width:0;display:flex;flex-direction:column;gap:4px}
+.entry-body .caption-2{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.entry-meta{display:flex;flex-direction:column;align-items:flex-end;gap:4px;white-space:nowrap}
+.entry-meta a{color:var(--muted)}
+
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:12px}
+.step .n{font-family:"Geist Mono",monospace;color:var(--muted)}
+
+/* states */
+.skeleton{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:12px}
+.sk{height:16px;border-radius:4px;background:var(--surface-3);animation:pulse 1.4s var(--ease) infinite}
+.sk.w40{width:40%} .sk.w60{width:60%} .sk.w80{width:80%} .sk.h40{height:40px;width:40px;border-radius:8px}
+.error{display:flex;gap:12px;padding:16px;border-radius:12px;background:var(--surface);border:1px solid rgba(248,113,113,.4)}
+.error i{color:var(--bad);font-size:20px;flex:none}
+.empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:48px 24px;background:var(--surface);border:1px dashed var(--line);border-radius:16px;text-align:center}
+.empty i{font-size:32px;color:var(--muted)}
+
+footer{max-width:1080px;margin:96px auto 0;padding:32px 24px 48px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;color:var(--muted)}
+footer a{color:var(--muted);text-decoration:none;transition:color .3s var(--ease)}
+footer a:hover{color:var(--text)}
+footer .links{display:flex;gap:16px;flex-wrap:wrap}
+
+/* reveal */
+.reveal{opacity:0;transform:translateY(32px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
+.reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){
+  .reveal{transform:none;transition:opacity .3s linear}
+  .sk,.pill-muted .dot{animation:none}
+}
+
+@media (max-width:860px){
+  .grid-2,.steps{grid-template-columns:1fr}
+  .tokens{grid-template-columns:1fr 1fr}
+}
+@media (max-width:600px){
+  main{padding:0 16px}
+  nav{gap:12px;left:16px;right:16px;transform:none;justify-content:space-between}
+  nav .links{display:none}
+  .hero{padding-top:128px}
+  .heading-1{font-size:36px;line-height:40px}
+  .heading-3{font-size:30px;line-height:36px}
+  #tagline{font-size:36px;line-height:40px}
+  section{padding-top:64px}
+  .tagline-wrap{padding:64px 0}
+  .stats,.tokens{grid-template-columns:1fr}
+  .kv{grid-template-columns:1fr;gap:4px}
+  .card,.panel{padding:16px}
+  .entry{grid-template-columns:20px 1fr;padding:12px}
+  .entry-meta{grid-column:2;flex-direction:row;gap:12px}
+}
+</style>
+</head>
+<body>
+<a class="skip button-sm" href="#main">Skip to content</a>
+<nav aria-label="Main">
+  <a class="brand title-3" href="#top" aria-current="page"><i class="ph ph-shield-check"></i>SwapGuard live</a>
+  <div class="links caption-1">
+    <a href="#agents">Agents</a>
+    <a href="#vault-section">Vault</a>
+    <a href="#log-section">Decision log</a>
+  </div>
+  <a class="btn button-sm" href="https://github.com/macjayz/spendshield/tree/ethglobal/swapguard" target="_blank" rel="noopener"><i class="ph ph-github-logo"></i>Code</a>
+</nav>
+
+<main id="main">
+  <section class="hero" id="top">
+    <span id="status-pill" class="pill pill-muted"><span class="dot"></span>Reading status</span>
+    <h1 class="heading-1">An AI trader you<br>can look up by name</h1>
+    <p class="sub body-3">This page knows one thing: the ENS name <a class="mono" id="agent-name" data-ens-link href="#" target="_blank" rel="noopener">trader.jayces.eth</a>. Its records on Sepolia lead to the agent's wallet, its ERC-8004 identity, the vault rules on Hedera and its public decision log. Its trading limits live in a contract it cannot change. Everything below is read live from chain.</p>
+    <div class="actions">
+      <a class="btn button-md" href="#agents"><i class="ph ph-magnifying-glass"></i>See what the name resolves to</a>
+      <a class="btn ghost button-md" data-ens-link href="#" target="_blank" rel="noopener"><i class="ph ph-arrow-square-out"></i>Open in the ENS app</a>
+    </div>
+  </section>
+
+  <section id="agents" aria-labelledby="agents-h">
+    <p class="eyebrow caption-1"><i class="ph ph-identification-badge"></i>ENSv2 on Sepolia</p>
+    <h2 class="heading-3" id="agents-h">Two agents, found by name</h2>
+    <p class="body-3 muted" style="max-width:680px;margin-top:12px">The trader buys market news from another agent. Neither has an address hard coded anywhere: each looks the other up in ENS and checks what it finds.</p>
+    <div class="grid-2" id="agent-cards" style="margin-top:32px" aria-live="polite">
+      <div class="skeleton"><div class="sk h40"></div><div class="sk w60"></div><div class="sk w80"></div><div class="sk w40"></div><div class="sk w80"></div><div class="sk w60"></div></div>
+      <div class="skeleton"><div class="sk h40"></div><div class="sk w60"></div><div class="sk w80"></div><div class="sk w40"></div><div class="sk w60"></div></div>
+    </div>
+  </section>
+
+  <div class="tagline-wrap">
+    <p id="tagline" data-text="The model can be fooled.|The vault limits cannot." aria-label="The model can be fooled. The vault limits cannot.">The model can be fooled. The vault limits cannot.</p>
+  </div>
+
+  <section id="vault-section" aria-labelledby="vault-h" style="padding-top:0">
+    <p class="eyebrow caption-1"><i class="ph ph-vault"></i>SwapGuard on Hedera testnet</p>
+    <h2 class="heading-3" id="vault-h">What the agent is allowed to do</h2>
+    <p class="body-3 muted" style="max-width:680px;margin-top:12px">The guard address comes from the <span class="mono">swapguard:policy</span> record. The numbers come from the contract itself, so they are true even if the record is stale.</p>
+    <div class="panel" id="vault" style="margin-top:32px" aria-live="polite">
+      <div class="stats"><div class="stat"><div class="sk w40"></div><div class="sk w60"></div></div><div class="stat"><div class="sk w40"></div><div class="sk w60"></div></div><div class="stat"><div class="sk w40"></div><div class="sk w60"></div></div></div>
+      <div class="sk w80"></div><div class="sk w60"></div>
+    </div>
+  </section>
+
+  <section id="log-section" aria-labelledby="log-h">
+    <p class="eyebrow caption-1"><i class="ph ph-scroll"></i>Hedera Consensus Service</p>
+    <h2 class="heading-3" id="log-h">Every decision, before it happens</h2>
+    <p class="body-3 muted" style="max-width:680px;margin-top:12px">The agent must give a reason for each trade. The reason is written to HCS first, then the outcome. Refreshes every 20 seconds.</p>
+    <div id="log" style="margin-top:32px" aria-live="polite">
+      <div class="skeleton"><div class="sk w60"></div><div class="sk w80"></div></div>
+      <div class="skeleton"><div class="sk w40"></div><div class="sk w80"></div></div>
+      <div class="skeleton"><div class="sk w60"></div><div class="sk w40"></div></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="how-h">
+    <p class="eyebrow caption-1"><i class="ph ph-path"></i>How it works</p>
+    <h2 class="heading-3" id="how-h">Three steps, no trust in the model</h2>
+    <div class="steps" style="margin-top:32px">
+      <div class="step reveal"><p class="n caption-4">01</p><p class="title-2">The owner names the agent</p><p class="body-6 muted">The owner issues <span class="mono">trader.jayces.eth</span> from their own ENSv2 registry, writes its policy, and grants the agent one narrow role: it may update its own status record and nothing else.</p></div>
+      <div class="step reveal"><p class="n caption-4">02</p><p class="title-2">The agent buys data by name</p><p class="body-6 muted">It resolves <span class="mono">news.jayces.eth</span>, pays 0.1 HBAR over x402, and refuses any invoice that does not pay the Hedera address in that name's records.</p></div>
+      <div class="step reveal"><p class="n caption-4">03</p><p class="title-2">The vault decides, not the model</p><p class="body-6 muted">Trades go through SwapGuard. Wrong token, too big, too fast: blocked on chain. Three strikes in an hour and the agent is locked out until the owner says otherwise.</p></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p class="caption-2">Built for ETHGlobal Agentic Markets. Testnets only, no real funds.</p>
+  <div class="links caption-2">
+    <a href="https://github.com/macjayz/spendshield/tree/ethglobal/swapguard" target="_blank" rel="noopener">Source</a>
+    <a href="https://github.com/macjayz/spendshield/blob/ethglobal/swapguard/DEPLOYMENTS.md" target="_blank" rel="noopener">Deployments</a>
+    <a data-ens-link href="#" target="_blank" rel="noopener">ENS records</a>
+  </div>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

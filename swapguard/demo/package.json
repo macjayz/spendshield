@@ -1,0 +1,17 @@
+{
+  "name": "swapguard-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "mkdir -p dist && rm -rf dist/* && cp -R public/. dist/ && esbuild src/app.ts --bundle --format=esm --minify --target=es2022 --outfile=dist/app.js",
+    "dev": "pnpm build && python3 -m http.server 5180 -d dist",
+    "deploy": "pnpm build && cd dist && vercel deploy --prod --yes"
+  },
+  "dependencies": {
+    "viem": "2.57.12"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

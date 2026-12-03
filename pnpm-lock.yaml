@@ -71,7 +71,7 @@ importers:
         version: 2.31.0
       '@x402/hedera':
         specifier: 2.31.0
-        version: 2.31.0(bufferutil@4.2.0)(protobufjs@7.5.4)(utf-8-validate@5.0.10)
+        version: 2.31.0(bufferutil@4.2.0)(protobufjs@8.6.6)(utf-8-validate@5.0.10)
       viem:
         specifier: 2.57.12
         version: 2.57.12(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.6.7)
@@ -85,6 +85,19 @@ importers:
       tsx:
         specifier: 4.23.15
         version: 4.23.15
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  swapguard/demo:
+    dependencies:
+      viem:
+        specifier: 2.57.12
+        version: 2.57.12(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.6.7)
+    devDependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       typescript:
         specifier: 5.9.3
         version: 5.9.3
@@ -4088,11 +4101,6 @@ snapshots:
       bignumber.js: 11.1.2
       forge-light: 1.1.4
 
-  '@hiero-ledger/proto@2.32.0(protobufjs@7.5.4)':
-    dependencies:
-      long: 5.3.2
-      protobufjs: 7.5.4
-
   '@hiero-ledger/proto@2.32.0(protobufjs@8.6.6)':
     dependencies:
       long: 5.3.2
@@ -5724,9 +5732,9 @@ snapshots:
     dependencies:
       zod: 4.6.7
 
-  '@x402/hedera@2.31.0(bufferutil@4.2.0)(protobufjs@7.5.4)(utf-8-validate@5.0.10)':
+  '@x402/hedera@2.31.0(bufferutil@4.2.0)(protobufjs@8.6.6)(utf-8-validate@5.0.10)':
     dependencies:
-      '@hiero-ledger/proto': 2.32.0(protobufjs@7.5.4)
+      '@hiero-ledger/proto': 2.32.0(protobufjs@8.6.6)
       '@hiero-ledger/sdk': 2.90.1(bufferutil@4.2.0)(utf-8-validate@5.0.10)
       '@x402/core': 2.31.0
     transitivePeerDependencies:

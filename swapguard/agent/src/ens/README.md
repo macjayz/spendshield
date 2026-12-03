@@ -2,6 +2,8 @@
 
 Every agent in the SwapGuard demo has its own ENSv2 name under the owner's name `jayces.eth`, with its own resolver and its own permissions. The agents find and check each other through these names. Nothing about another agent is hard-coded.
 
+**Live demo:** https://swapguard-live.vercel.app. It starts from `trader.jayces.eth` alone and follows the records to the ERC-8004 identity, the EAC roles, the SwapGuard vault on Hedera and the HCS decision log. Change the names with `?trader=…&news=…`.
+
 | Name | Points to | Records |
 |---|---|---|
 | `trader.jayces.eth` | the trading agent `0x27b3E7C83844A4C9773F5c508cfa297385b3537E` (ETH + Hedera EVM coin type 2147483944) | `agent-context` (ENSIP-26), `agent-registration[<ERC-7930 Sepolia ERC-8004>][11514]` (ENSIP-25), `swapguard:policy` (live limits from SwapGuard on Hedera), `agent-status`, `url` |

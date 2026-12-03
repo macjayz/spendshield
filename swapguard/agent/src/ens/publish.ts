@@ -148,6 +148,9 @@ const policy = {
   sell: sells,
   buy: buys,
   lockout: vault.lockoutAfter,
+  decisionLog: { network: "hedera:testnet", topic: process.env.HCS_TOPIC_ID },
+  identity: { standard: "ERC-8004", chainId: 11155111, registry: ERC8004_IDENTITY, agentId },
+  buysDataFrom: `news.${PARENT}`,
 };
 const context = [
   `# ${traderName}`,

@@ -75,6 +75,8 @@ The news feed now uses `@x402/core` + `@x402/hedera` 2.31.0 (exact scheme, `hede
 
 See `agent/src/ens/README.md`.
 
+**Live demo:** https://swapguard-live.vercel.app (source `swapguard/demo`). The page is given only the ENS names and reads everything else from chain in the browser. Try another name with `?trader=<name>&news=<name>`.
+
 | What | Address / id |
 |---|---|
 | `jayces.eth` subname registry (UserRegistry proxy) | `0xfFd896cC52025Dce795b5389f16C02bA8a9760C2` |
