@@ -76,7 +76,7 @@ End state: the vault holds 950 tUSD and 0.01666 tWETH, and no SCAM. The agent wa
 
 ## The rest of the build
 
-- **AI trader on Hedera** ([`agent/`](agent)): Claude with only five SwapGuard tools. It buys market news over x402, writes the reason for each trade to an HCS topic before trading, and gets locked out when a poisoned headline hijacks it.
+- **AI trader on Hedera** ([`agent/`](agent/README.md)): Claude with only five SwapGuard tools. It buys market news over x402, writes the reason for each trade to an HCS topic before trading, and gets locked out when a poisoned headline hijacks it. Setup, architecture and how it decides: [agent/README.md](agent/README.md).
 - **Hedera Agent Kit plugin** ([`agent/src/hak`](agent/src/hak)): the same tools as an Agent Kit v4 plugin, with a policy that requires a reason and a hook that logs to HCS.
 - **ENSv2 agent names** ([`agent/src/ens`](agent/src/ens/README.md)): `trader.jayces.eth` and `news.jayces.eth` on Sepolia, with policy, ERC-8004 identity and scoped permissions.
 - **Live page** ([`demo/`](demo)): https://swapguard-live.vercel.app
@@ -88,5 +88,9 @@ cd swapguard
 forge test --no-match-path 'test/fork/*'   # 20 tests on a real v4 PoolManager
 forge script script/DeploySepolia.s.sol --rpc-url sepolia --account <keystore> --broadcast --slow --skip-simulation
 ```
+
+For the AI trader on Hedera, see [agent/README.md](agent/README.md#setup).
+
+Code from before the event is tagged [`pre-ethglobal`](https://github.com/macjayz/spendshield/tree/pre-ethglobal). Everything in `swapguard/` is new.
 
 Testnets only. Not audited.
