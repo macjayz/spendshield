@@ -35,7 +35,8 @@ const NEWS = params.get("news")?.trim() || "news.jayces.eth";
 
 const eth = createPublicClient({
   chain: sepolia,
-  transport: fallback([http("https://ethereum-sepolia-rpc.publicnode.com"), http("https://1rpc.io/sepolia"), http("https://sepolia.drpc.org")]),
+  // 1rpc and drpc stopped serving free Sepolia eth_call (Dec 6), so these three are the working public ones.
+  transport: fallback([http("https://sepolia.gateway.tenderly.co"), http("https://ethereum-sepolia-rpc.publicnode.com"), http("https://sepolia.rpc.thirdweb.com")], { retryCount: 2 }),
 });
 const hedera = createPublicClient({ chain: hederaTestnet, transport: http("https://testnet.hashio.io/api") });
 
